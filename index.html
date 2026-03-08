@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>AutoControl de Insumos PTMx</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#667eea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DIA D">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;
+      background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+      padding:10px; min-height:100vh;
+    }
+
+    /* ── TABS DM / MEDICAMENTOS ── */
+    .tab-selector {
+      display:flex; gap:0; margin-bottom:15px;
+      background:white; border-radius:12px;
+      box-shadow:0 4px 6px rgba(0,0,0,0.1); overflow:hidden;
+    }
+    .tab-btn {
+      flex:1; padding:16px 10px; border:none; cursor:pointer;
+      font-size:15px; font-weight:bold; transition:all 0.3s;
+      background:white; color:#7f8c8d;
+    }
+    .tab-btn.activo-dm   { background:linear-gradient(135deg,#3498db,#2980b9); color:white; }
+    .tab-btn.activo-med  { background:linear-gradient(135deg,#16a085,#1abc9c); color:white; }
+    .tab-btn:hover { opacity:0.9; }
+
+    .header {
+      background:white; padding:20px; border-radius:12px;
+      margin-bottom:15px; box-shadow:0 4px 6px rgba(0,0,0,0.1);
+    }
+    h1 { text-align:center; color:#2c3e50; font-size:26px; margin-bottom:10px; }
+    .subtitle { text-align:center; color:#7f8c8d; font-size:14px; }
+    .modo-badge {
+      display:inline-block; padding:4px 14px; border-radius:20px;
+      font-size:12px; font-weight:bold; margin-left:8px; color:white;
+    }
+    .modo-badge-dm  { background:linear-gradient(135deg,#3498db,#2980b9); }
+    .modo-badge-med { background:linear-gradient(135deg,#16a085,#1abc9c); }
+
+    .status-bar {
+      display:flex; justify-content:space-between; align-items:center;
+      padding:10px; background:#f8f9fa; border-radius:8px; margin-top:10px;
+      font-size:12px; flex-wrap:wrap; gap:10px;
+    }
+    .status-online  { color:#27ae60; font-weight:bold; }
+    .status-offline { color:#e74c3c; font-weight:bold; }
+    .notification-badge {
+      background:#e74c3c; color:white; padding:4px 8px;
+      border-radius:12px; font-size:11px; font-weight:bold;
+      animation:pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.1)} }
+
+    /* ── BANNER ALERTA ── */
+    .alert-banner { position:fixed; top:0; left:0; right:0; z-index:9999; display:none; animation:slideDown 0.5s; }
+    @keyframes slideDown { from{transform:translateY(-100%)} to{transform:translateY(0)} }
+    .alert-banner-content {
+      background:linear-gradient(135deg,#e74c3c,#c0392b);
+      color:white; padding:15px 20px;
+      display:flex; align-items:center; justify-content:space-between;
+      box-shadow:0 4px 12px rgba(0,0,0,0.3); flex-wrap:wrap; gap:10px;
+    }
+    .alert-banner-urgent    { background:linear-gradient(135deg,#ff6b6b,#ee5a6f); animation:pulseAlert 1.5s infinite; }
+    .alert-banner-cuarentena{ background:linear-gradient(135deg,#8e44ad,#9b59b6); animation:pulseAlert 1.5s infinite; }
+    @keyframes pulseAlert { 0%,100%{opacity:1} 50%{opacity:0.85} }
+    .alert-banner-text { flex:1; font-weight:bold; font-size:14px; min-width:200px; }
+    .alert-banner-close,.alert-banner-action {
+      border:none; padding:8px 15px; border-radius:6px; cursor:pointer; font-weight:bold;
+    }
+    .alert-banner-close  { background:rgba(255,255,255,0.2); color:white; }
+    .alert-banner-action { background:white; color:#e74c3c; }
+
+    .contenedor {
+      background:#fff; padding:20px; border-radius:12px;
+      box-shadow:0 8px 16px rgba(0,0,0,0.2); margin-top:10px;
+    }
+    .controles { display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; }
+    .btn-file-wrapper { position:relative; overflow:hidden; display:inline-block; flex:1; min-width:170px; }
+    .btn-file {
+      background:#3498db; color:white; padding:15px 20px; border-radius:8px;
+      cursor:pointer; display:block; text-align:center; font-size:15px; font-weight:bold;
+      transition:all 0.3s; border:none; width:100%;
+    }
+    .btn-file:hover { background:#2980b9; transform:translateY(-2px); box-shadow:0 4px 8px rgba(0,0,0,0.2); }
+    input[type="file"] { position:absolute; left:-9999px; }
+    .btn {
+      padding:15px 20px; border-radius:8px; border:none; cursor:pointer;
+      font-size:14px; font-weight:bold; transition:all 0.3s; flex:1; min-width:110px;
+    }
+    .btn-export  { background:#e67e22; color:white; }
+    .btn-export:hover  { background:#d35400; }
+    .btn-clear   { background:#e74c3c; color:white; }
+    .btn-clear:hover   { background:#c0392b; }
+    .btn-notify  { background:#9b59b6; color:white; }
+    .btn-notify:hover  { background:#8e44ad; }
+    .btn-notify.activo { background:#27ae60; }
+    .btn-historial  { background:#34495e; color:white; }
+    .btn-historial:hover { background:#2c3e50; }
+    .btn-agregar { background:linear-gradient(135deg,#00b894,#00cec9); color:white; }
+    .btn-agregar:hover { opacity:0.9; }
+
+    /* ── CUARENTENA INFO ── */
+    .cuarentena-info {
+      background:linear-gradient(135deg,#f3e5f5,#ede7f6);
+      border:2px solid #9b59b6; border-radius:10px;
+      padding:12px 16px; margin-bottom:15px; font-size:13px; display:none;
+    }
+    .cuarentena-info.visible { display:block; }
+    .cuarentena-info strong { color:#6c3483; }
+
+    .search-box {
+      width:100%; padding:15px; margin-bottom:20px;
+      border:2px solid #ddd; border-radius:8px; font-size:16px; transition:border 0.3s;
+    }
+    .search-box:focus { outline:none; border-color:#3498db; }
+
+    .resumen {
+      display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+      gap:15px; margin-bottom:20px;
+    }
+    .tarjeta-resumen {
+      padding:18px; border-radius:10px; text-align:center;
+      box-shadow:0 4px 6px rgba(0,0,0,0.1); transition:transform 0.3s; cursor:pointer;
+    }
+    .tarjeta-resumen:hover { transform:scale(1.05); }
+    .tarjeta-vencidos  { background:linear-gradient(135deg,#1a1a1a,#000000); color:white; border:3px solid #f9ca24; box-shadow:0 4px 16px rgba(249,202,36,0.35); animation: pulsoTarjeta 1.8s infinite; }
+    @keyframes pulsoTarjeta { 0%,100%{box-shadow:0 4px 16px rgba(249,202,36,0.35);} 50%{box-shadow:0 6px 28px rgba(249,202,36,0.75);} }
+    .tarjeta-rojo      { background:linear-gradient(135deg,#ff6b6b,#ee5a6f); color:white; }
+    .tarjeta-amarillo  { background:linear-gradient(135deg,#f9ca24,#f0932b); color:white; }
+    .tarjeta-verde     { background:linear-gradient(135deg,#6ab04c,#badc58); color:white; }
+    .tarjeta-gris      { background:linear-gradient(135deg,#95a5a6,#7f8c8d); color:white; }
+    .tarjeta-cuarentena{ background:linear-gradient(135deg,#8e44ad,#9b59b6); color:white; }
+    .tarjeta-resumen .numero  { font-size:38px; font-weight:bold; margin:8px 0; }
+    .tarjeta-resumen .etiqueta{ font-size:14px; opacity:0.9; }
+
+    .filtros { display:flex; gap:10px; margin-bottom:20px; flex-wrap:wrap; }
+    .btn-filtro {
+      padding:10px 16px; border:2px solid #ddd; background:white;
+      border-radius:8px; cursor:pointer; font-size:13px; font-weight:bold; transition:all 0.3s;
+    }
+    .btn-filtro.activo           { border-color:#3498db; background:#3498db; color:white; }
+    .btn-filtro-cuarentena.activo{ border-color:#9b59b6; background:#9b59b6; color:white; }
+
+    .tabla-container {
+      overflow-x:auto; border-radius:8px;
+      box-shadow:0 2px 4px rgba(0,0,0,0.1); max-height:600px; overflow-y:auto;
+    }
+    table { width:100%; border-collapse:collapse; font-size:14px; min-width:1000px; }
+    th,td { padding:12px 8px; text-align:left; border-bottom:1px solid #ecf0f1; }
+    th { background:#34495e; color:white; font-weight:bold; position:sticky; top:0; z-index:10; }
+    tbody tr { transition:background 0.2s; }
+    tbody tr:hover { background:#f8f9fa; }
+
+    .estado-rojo       { border-left:5px solid #e74c3c; background:#ffe5e5; }
+    .estado-amarillo   { border-left:5px solid #f39c12; background:#fff9e5; }
+    .estado-verde      { border-left:5px solid #27ae60; background:#e5ffe5; }
+    .estado-retirado   { border-left:5px solid #95a5a6; background:#f5f5f5; opacity:0.7; }
+    .estado-cuarentena { border-left:5px solid #9b59b6; background:#f3e5f5; }
+    .estado-sin-fecha  { border-left:5px solid #bdc3c7; }
+
+    .badge {
+      padding:5px 10px; border-radius:20px; font-weight:bold;
+      font-size:11px; display:inline-block;
+    }
+    .badge-rojo       { background:#e74c3c; color:white; }
+    .badge-amarillo   { background:#f39c12; color:white; }
+    .badge-verde      { background:#27ae60; color:white; }
+    .badge-retirado   { background:#95a5a6; color:white; }
+    .badge-cuarentena { background:#9b59b6; color:white; }
+    .badge-invima     { background:#e67e22; color:white; }
+    .badge-dm  { background:#3498db; color:white; }
+    .badge-ins { background:#27ae60; color:white; }
+    .badge-med { background:#16a085; color:white; }
+    .badge-rd  { background:#e67e22; color:white; }
+
+    .badge-desabastecido { background:linear-gradient(135deg,#e74c3c,#c0392b); color:white; }
+    .badge-bot-nombre { background:#34495e; color:white; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700; }
+    #moduloBotiquin { display:none; }
+    .botiquin-header { background:linear-gradient(135deg,#f39c12,#e67e22); color:white; border-radius:12px; padding:20px; margin-bottom:16px; }
+    .botiquin-header h2 { font-size:22px; margin-bottom:4px; }
+    .botiquin-header p  { opacity:0.9; font-size:13px; }
+    .bot-selector { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center; }
+    .btn-bot-nombre { padding:6px 14px; border:2px solid #ddd; border-radius:20px; background:white; cursor:pointer; font-size:13px; font-weight:600; transition:all 0.2s; }
+    .btn-bot-nombre:hover { transform:translateY(-1px); box-shadow:0 3px 8px rgba(0,0,0,0.12); }
+    .btn-bot-nombre.activo { background:#e67e22; color:white; border-color:#e67e22; }
+    .tarjeta-desabastecido { background:linear-gradient(135deg,#e74c3c,#c0392b); }
+    .btn-tipo  { padding:7px 13px; border:2px solid #ddd; border-radius:20px; background:white; cursor:pointer; font-size:13px; font-weight:600; transition:all 0.2s; }
+    .btn-tipo:hover { transform:translateY(-1px); box-shadow:0 3px 8px rgba(0,0,0,0.12); }
+    .btn-tipo[data-tipo="todos"].activo { background:#34495e; color:white; border-color:#34495e; }
+    .btn-tipo[data-tipo="DM"].activo   { background:#3498db; color:white; border-color:#3498db; }
+    .btn-tipo[data-tipo="I"].activo    { background:#27ae60; color:white; border-color:#27ae60; }
+    .btn-tipo[data-tipo="M"].activo    { background:#16a085; color:white; border-color:#16a085; }
+    .btn-tipo[data-tipo="RD"].activo   { background:#e67e22; color:white; border-color:#e67e22; }
+    .header-insumo { background:linear-gradient(135deg,#27ae60,#229954) !important; }
+    .header-rd     { background:linear-gradient(135deg,#e67e22,#d35400) !important; }
+
+    .btn-accion {
+      padding:6px 10px; border:none; border-radius:6px;
+      cursor:pointer; font-size:11px; font-weight:bold; transition:all 0.3s; margin:2px;
+    }
+    .btn-retirar   { background:#e74c3c; color:white; }
+    .btn-retirar:hover   { background:#c0392b; }
+    .btn-restaurar { background:#3498db; color:white; }
+    .btn-restaurar:hover { background:#2980b9; }
+    .btn-cuarentena{ background:#9b59b6; color:white; }
+    .btn-cuarentena:hover{ background:#8e44ad; }
+    .btn-liberar   { background:#27ae60; color:white; }
+    .btn-liberar:hover   { background:#229954; }
+
+    .alerta {
+      padding:15px; margin-bottom:15px; border-radius:8px;
+      border-left:5px solid; animation:slideIn 0.5s;
+    }
+    .alerta-rojo {
+      background:linear-gradient(135deg,#1a1a1a,#000000);
+      border-left:8px solid #f9ca24;
+      color:white;
+      box-shadow:0 4px 20px rgba(249,202,36,0.4);
+      animation:slideIn 0.5s, pulsoRojo 1.8s infinite;
+      font-size:15px;
+    }
+    .alerta-rojo ul { color:rgba(255,255,255,0.92); }
+    @keyframes pulsoRojo {
+      0%,100% { box-shadow:0 4px 20px rgba(249,202,36,0.4); }
+      50%      { box-shadow:0 8px 36px rgba(249,202,36,0.9); }
+    }
+    .alerta-amarillo  { background:#fff9e5; border-color:#f39c12; color:#d68910; }
+    .alerta-info      { background:#e3f2fd; border-color:#2196f3; color:#1565c0; }
+    .alerta-morado    { background:#f3e5f5; border-color:#9b59b6; color:#7d3c98; }
+    .alerta-cuarentena{ background:#ede7f6; border-color:#6c3483; color:#4a235a; }
+    .alerta strong { font-size:15px; }
+    .alerta ul { margin:10px 0 0 20px; }
+
+    /* ── MODALES ── */
+    .modal {
+      display:none; position:fixed; z-index:1000; left:0; top:0;
+      width:100%; height:100%; background-color:rgba(0,0,0,0.5); animation:fadeIn 0.3s;
+    }
+    .modal-content {
+      background-color:white; margin:5% auto; padding:30px; border-radius:12px;
+      width:90%; max-width:600px; box-shadow:0 4px 20px rgba(0,0,0,0.3);
+      animation:slideUp 0.3s; max-height:85vh; overflow-y:auto;
+    }
+    @keyframes fadeIn  { from{opacity:0} to{opacity:1} }
+    @keyframes slideUp { from{transform:translateY(50px);opacity:0} to{transform:translateY(0);opacity:1} }
+    .modal-header  { font-size:22px; font-weight:bold; margin-bottom:20px; color:#2c3e50; text-align:center; }
+    .modal-body    { margin-bottom:20px; line-height:1.6; }
+    .modal-footer  { text-align:right; display:flex; gap:10px; justify-content:flex-end; }
+    .btn-modal         { padding:10px 20px; border:none; border-radius:6px; cursor:pointer; font-weight:bold; transition:all 0.3s; }
+    .btn-modal-primary { background:#3498db; color:white; }
+    .btn-modal-secondary{ background:#95a5a6; color:white; }
+    .btn-modal-danger  { background:#e74c3c; color:white; }
+    .btn-modal-cuarentena{ background:#9b59b6; color:white; }
+    .btn-modal-liberar { background:#27ae60; color:white; }
+    .input-modal {
+      width:100%; padding:12px; margin:10px 0;
+      border:2px solid #ddd; border-radius:6px; font-size:14px;
+    }
+    .input-modal:focus { outline:none; border-color:#3498db; }
+    select.input-modal { cursor:pointer; }
+
+    /* ── MODAL DETALLE ── */
+    .modal-detalle {
+      display:none; position:fixed; top:0; left:0; right:0; bottom:0;
+      background:rgba(0,0,0,0.8); z-index:10000; overflow-y:auto; padding:20px;
+    }
+    .modal-detalle-contenido {
+      background:white; max-width:620px; margin:20px auto;
+      border-radius:16px; padding:0; position:relative; animation:modalSlideIn 0.3s;
+    }
+    @keyframes modalSlideIn { from{transform:translateY(-50px);opacity:0} to{transform:translateY(0);opacity:1} }
+    .modal-detalle-header {
+      background:linear-gradient(135deg,#667eea,#764ba2);
+      color:white; padding:20px; border-radius:16px 16px 0 0;
+      display:flex; justify-content:space-between; align-items:center;
+    }
+    .modal-detalle-header.header-medicamento { background:linear-gradient(135deg,#16a085,#1abc9c); }
+    .modal-detalle-header h3 { font-size:18px; margin:0; }
+    .modal-detalle-close {
+      background:rgba(255,255,255,0.2); border:none; color:white; font-size:24px;
+      width:36px; height:36px; border-radius:50%; cursor:pointer;
+      display:flex; align-items:center; justify-content:center; transition:all 0.3s;
+    }
+    .modal-detalle-close:hover { background:rgba(255,255,255,0.3); transform:rotate(90deg); }
+    .modal-detalle-body { padding:20px; }
+
+    .foto-container {
+      text-align:center; margin-bottom:15px; background:#f8f9fa;
+      border-radius:12px; padding:15px; min-height:180px;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+    }
+    .foto-preview  { max-width:100%; max-height:250px; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.15); object-fit:contain; margin-bottom:10px; }
+    .foto-placeholder {
+      width:100%; height:160px; background:linear-gradient(135deg,#e0e7ff,#f3e8ff);
+      border-radius:12px; display:flex; align-items:center; justify-content:center;
+      font-size:48px; color:#9ca3af; margin-bottom:10px;
+    }
+    .btn-foto {
+      background:linear-gradient(135deg,#667eea,#764ba2); color:white; border:none;
+      padding:10px 20px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:bold;
+      display:inline-flex; align-items:center; gap:6px; transition:all 0.3s;
+    }
+    .btn-foto:hover { transform:translateY(-2px); box-shadow:0 4px 12px rgba(102,126,234,0.4); }
+    .camera-input { display:none; }
+
+    .info-detalle   { background:#f8f9fa; border-radius:12px; padding:15px; margin-bottom:15px; }
+    .info-item      { display:flex; padding:8px 0; border-bottom:1px solid #e9ecef; }
+    .info-item:last-child { border-bottom:none; }
+    .info-label     { font-weight:bold; color:#495057; min-width:160px; display:flex; align-items:center; gap:6px; }
+    .info-valor     { color:#212529; flex:1; }
+
+    .cuarentena-detalle {
+      background:linear-gradient(135deg,#f3e5f5,#ede7f6);
+      border:2px solid #9b59b6; border-radius:10px;
+      padding:12px; margin-top:10px; font-size:13px;
+    }
+    .cuarentena-detalle p { margin-bottom:5px; }
+    .cuarentena-detalle strong { color:#6c3483; }
+    .med-extra { background:#e8f8f5; border:1px solid #1abc9c; border-radius:10px; padding:12px; margin-top:10px; font-size:13px; }
+
+    .fila-clickable { cursor:pointer; transition:all 0.2s; }
+    .fila-clickable:hover { background:#f0f4ff !important; }
+
+    /* ── FORM AGREGAR ── */
+    .form-group { margin-bottom:16px; }
+    .form-label  { display:block; font-weight:bold; color:#495057; margin-bottom:6px; font-size:14px; }
+    .form-input  { width:100%; padding:11px; border:2px solid #e9ecef; border-radius:8px; font-size:14px; transition:all 0.3s; box-sizing:border-box; }
+    .form-input:focus { outline:none; border-color:#667eea; box-shadow:0 0 0 3px rgba(102,126,234,0.1); }
+    .form-hint   { font-size:11px; color:#6c757d; margin-top:4px; font-style:italic; }
+    .form-row    { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .foto-preview-agregar { max-width:100%; max-height:180px; border-radius:8px; margin-top:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); }
+    .btn-tomar-foto-form {
+      background:#667eea; color:white; border:none; padding:10px 18px;
+      border-radius:8px; cursor:pointer; font-size:13px; margin-top:8px;
+      display:inline-flex; align-items:center; gap:6px; transition:all 0.3s;
+    }
+    .btn-tomar-foto-form:hover { background:#5568d3; transform:translateY(-2px); }
+
+    /* Sección medicamentos en formulario */
+    .seccion-medicamento {
+      background:#e8f8f5; border:2px solid #1abc9c;
+      border-radius:10px; padding:16px; margin-top:10px; display:none;
+    }
+    .seccion-medicamento.visible { display:block; }
+    .seccion-medicamento h4 { color:#16a085; margin-bottom:12px; font-size:14px; }
+    .seccion-cuarentena-form {
+      background:#f3e5f5; border:2px solid #9b59b6;
+      border-radius:10px; padding:16px; margin-top:10px;
+    }
+    .seccion-cuarentena-form h4 { color:#6c3483; margin-bottom:12px; font-size:14px; }
+
+    .info-retiro { background:#f8f9fa; padding:8px; border-radius:6px; margin:4px 0; font-size:11px; color:#666; }
+    .historial-item {
+      background:#f8f9fa; padding:15px; border-radius:8px;
+      margin-bottom:10px; border-left:4px solid #3498db;
+    }
+    .historial-item.cuarentena-item { border-left-color:#9b59b6; }
+    .historial-item strong { color:#2c3e50; }
+    .historial-item small  { color:#7f8c8d; }
+
+    @keyframes slideIn { from{transform:translateX(-100%);opacity:0} to{transform:translateX(0);opacity:1} }
+    .empty-state { text-align:center; padding:60px 20px; color:#95a5a6; }
+    .empty-state svg { width:100px; height:100px; margin-bottom:20px; opacity:0.5; }
+    .fecha-actualizado { text-align:center; color:#7f8c8d; font-size:13px; margin-top:20px; font-style:italic; }
+    .total-items { text-align:center; color:#34495e; font-weight:bold; margin-bottom:15px; font-size:15px; }
+    .loading { display:none; text-align:center; padding:20px; }
+    .spinner { border:4px solid #f3f3f3; border-top:4px solid #3498db; border-radius:50%; width:40px; height:40px; animation:spin 1s linear infinite; margin:0 auto; }
+    @keyframes spin { 0%{transform:rotate(0deg)} 100%{transform:rotate(360deg)} }
+    .vencido { background:#ffcccc !important; font-weight:bold; }
+    .urgente-8dias { border-left:5px solid #e74c3c !important; background:#ffebee !important; animation:pulso 2s infinite; }
+    @keyframes pulso { 0%,100%{opacity:1} 50%{opacity:0.8} }
+
+    .platform-badge { background:linear-gradient(135deg,#667eea,#764ba2); color:white; padding:5px 10px; border-radius:16px; font-size:11px; font-weight:bold; display:inline-block; margin-left:8px; }
+    .ios-badge      { background:linear-gradient(135deg,#007aff,#5856d6); }
+    .android-badge  { background:linear-gradient(135deg,#3ddc84,#00c853); }
+    .install-prompt {
+      background:linear-gradient(135deg,#667eea,#764ba2); color:white;
+      padding:15px; border-radius:8px; margin-bottom:20px; display:none;
+      align-items:center; gap:15px;
+    }
+    .install-prompt button { background:white; color:#667eea; border:none; padding:10px 20px; border-radius:6px; font-weight:bold; cursor:pointer; white-space:nowrap; }
+
+    /* Upload hint */
+    .excel-hint {
+      background:#f8f9fa; border:2px dashed #dee2e6; border-radius:10px;
+      padding:20px; text-align:center; margin-bottom:20px;
+    }
+    .excel-hint h3 { color:#495057; margin-bottom:8px; }
+    .excel-hint p  { color:#7f8c8d; font-size:13px; margin-bottom:6px; }
+    .excel-hint code { background:#e9ecef; padding:2px 8px; border-radius:4px; font-size:13px; }
+
+    @media(max-width:768px){
+      .controles{flex-direction:column;}
+      .btn-file-wrapper,.btn{min-width:100%;}
+      table{font-size:12px;}
+      th,td{padding:8px 5px;}
+      .tarjeta-resumen .numero{font-size:30px;}
+      .form-row{grid-template-columns:1fr;}
+    }
+  </style>
+</head>
+<body>
+
+<!-- Banner alerta flotante -->
+<div id="alertBanner" class="alert-banner">
+  <div class="alert-banner-content" id="alertBannerContent">
+    <div class="alert-banner-text" id="alertBannerText">⚠️ Tienes productos urgentes</div>
+    <button class="alert-banner-action" onclick="verUrgentes()">Ver</button>
+    <button class="alert-banner-close" onclick="cerrarBanner()">✕</button>
+  </div>
+</div>
+
+<!-- SIN TABS - inventario unificado -->
+
+<div class="header">
+  <h1 id="tituloApp">🏥 Control de Insumos PTMx</h1>
+  <p class="subtitle">
+    Sistema de gestión de vencimientos
+    <span id="modoBadge" class="modo-badge modo-badge-dm">🏥 Inventario</span>
+    <span id="platformBadge" class="platform-badge"></span>
+  </p>
+  <div class="status-bar">
+    <div>
+      <span id="statusIndicator">🟢 En línea</span>
+      <span style="margin-left:12px;">🔔 <span id="notifyStatus">Alertas: Configurar</span></span>
+    </div>
+    <div id="urgenteBadge" style="display:none;">
+      <span class="notification-badge">⚠️ <span id="urgentCount">0</span> Urgentes</span>
+    </div>
+  </div>
+</div>
+
+<div class="install-prompt" id="installPrompt">
+  <div style="flex:1;"><strong>📱 Instalar App</strong><br><small>Instala DIA D en tu pantalla de inicio</small></div>
+  <button onclick="instalarApp()">Instalar</button>
+  <button onclick="cerrarInstallPrompt()" style="background:transparent;color:white;">✕</button>
+</div>
+
+<div class="contenedor">
+  <div class="controles">
+    <div class="btn-file-wrapper">
+      <label for="excelFile" class="btn-file">📂 Cargar Excel</label>
+      <input type="file" id="excelFile" accept=".xlsx,.xls">
+    </div>
+    <button class="btn btn-notify"   onclick="configurarNotificaciones()" id="btnNotify">🔔 Alertas</button>
+    <button class="btn btn-historial" onclick="verHistorial()">📜 Historial</button>
+    <button class="btn btn-export"   onclick="exportarExcel()" id="btnExport" disabled>📥 Exportar</button>
+    <button class="btn btn-agregar"  onclick="abrirModalAgregar()">➕ Agregar</button>
+    <button class="btn btn-clear"    onclick="limpiarDatos()">🗑️ Limpiar</button>
+  </div>
+
+  <!-- Hint Excel -->
+  <div class="excel-hint" id="excelHint">
+    <h3>📊 Cargar archivo Excel</h3>
+    <p>Columna <code>TIPO DE PRODUCTO FARMACÉUTICO</code>:</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:8px 0;">
+      <span><span class="badge badge-dm">🔬 DM</span> Dispositivo Médico</span>
+      <span><span class="badge badge-ins">📦 I</span> Insumo</span>
+      <span><span class="badge badge-med">💊 M</span> Medicamento</span>
+      <span><span class="badge badge-rd">🧪 RD</span> Reactivo Diagnóstico</span>
+    </div>
+    <p style="margin-top:4px;color:#adb5bd;font-size:12px">Si la columna está vacía, se clasificará como DM por defecto</p>
+  </div>
+
+  <!-- Info cuarentena (siempre visible, texto cambia según pestaña) -->
+  <div class="cuarentena-info visible" id="cuarentenaInfo">
+    <span id="cuarentenaInfoTexto">🟣 <strong>Cuarentena – Producto No Conforme (Res. 1403/2007):</strong> Aplica a cualquier insumo con <strong>integridad de empaque comprometida</strong>, contaminación sospechada, condiciones de almacenamiento inadecuadas o evaluación pendiente. El producto <strong>NO debe utilizarse</strong> hasta que sea evaluado y se tome una decisión formal.</span>
+  </div>
+
+  <div id="alertas"></div>
+
+  <input type="text" id="buscar" class="search-box" placeholder="🔍 Buscar por código, descripción, lote, fabricante..." oninput="filtrarTabla()">
+
+  <!-- Filtros tipo de producto -->
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
+    <span style="font-size:12px;color:#7f8c8d;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">Tipo:</span>
+    <button class="btn-tipo activo" data-tipo="todos" onclick="filtrarPorTipo('todos')">📋 Todos</button>
+    <button class="btn-tipo" data-tipo="DM"  onclick="filtrarPorTipo('DM')">🔬 Dispositivo Médico</button>
+    <button class="btn-tipo" data-tipo="I"   onclick="filtrarPorTipo('I')">📦 Insumo</button>
+    <button class="btn-tipo" data-tipo="M"   onclick="filtrarPorTipo('M')">💊 Medicamento</button>
+    <button class="btn-tipo" data-tipo="RD"  onclick="filtrarPorTipo('RD')">🧪 Reactivo Diagnóstico</button>
+  </div>
+
+  <div class="filtros" id="zonafiltros">
+    <button class="btn-filtro activo" onclick="filtrarPorEstado('todos')">📊 Todos</button>
+    <button class="btn-filtro" onclick="filtrarPorEstado('vencido')" id="btnFiltroVencidos" style="border-color:#f9ca24;background:#1a1a1a;color:#f9ca24;display:none;">☠️ Vencidos</button>
+    <button class="btn-filtro" onclick="filtrarPorEstado('rojo')">🔴 Crítico</button>
+    <button class="btn-filtro" onclick="filtrarPorEstado('amarillo')">🟡 Precaución</button>
+    <button class="btn-filtro" onclick="filtrarPorEstado('verde')">🟢 Normal</button>
+    <button class="btn-filtro" onclick="filtrarPorEstado('urgente')">⚠️ Urgente (≤8 días)</button>
+    <button class="btn-filtro btn-filtro-cuarentena" id="btnFiltroCuarentena" onclick="filtrarPorEstado('cuarentena')">🟣 Cuarentena</button>
+    <button class="btn-filtro" onclick="filtrarPorEstado('retirado')">✅ Retirados</button>
+  </div>
+
+  <div class="resumen" id="zonaResumen">
+    <div class="tarjeta-resumen tarjeta-vencidos" id="tarjetaVencidos" onclick="filtrarPorEstado('vencido')" style="display:none;">
+      <div class="etiqueta">☠️ VENCIDOS</div>
+      <div class="numero" id="countVencidos">0</div>
+      <div class="etiqueta">Retirar ya</div>
+    </div>
+    <div class="tarjeta-resumen tarjeta-rojo"       onclick="filtrarPorEstado('rojo')">
+      <div class="etiqueta">🔴 CRÍTICO</div>
+      <div class="numero" id="countRojo">0</div>
+      <div class="etiqueta">&lt; Menor a 6 meses</div>
+    </div>
+    <div class="tarjeta-resumen tarjeta-amarillo"   onclick="filtrarPorEstado('amarillo')">
+      <div class="etiqueta">🟡 PRECAUCIÓN</div>
+      <div class="numero" id="countAmarillo">0</div>
+      <div class="etiqueta">Entre 6 a 12 meses</div>
+    </div>
+    <div class="tarjeta-resumen tarjeta-verde"      onclick="filtrarPorEstado('verde')">
+      <div class="etiqueta">🟢 NORMAL</div>
+      <div class="numero" id="countVerde">0</div>
+      <div class="etiqueta">&gt; Mayor a 12 meses</div>
+    </div>
+    <div class="tarjeta-resumen tarjeta-cuarentena" id="tarjetaCuarentena" onclick="filtrarPorEstado('cuarentena')">
+      <div class="etiqueta">🟣 CUARENTENA</div>
+      <div class="numero" id="countCuarentena">0</div>
+      <div class="etiqueta">Res. 1403</div>
+    </div>
+    <div class="tarjeta-resumen tarjeta-gris"       onclick="filtrarPorEstado('retirado')">
+      <div class="etiqueta">✅ RETIRADOS</div>
+      <div class="numero" id="countRetirado">0</div>
+      <div class="etiqueta">Gestionados</div>
+    </div>
+  </div>
+
+  <div class="total-items" id="totalItems"></div>
+
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p>Procesando datos...</p>
+  </div>
+
+  <div class="tabla-container">
+    <table>
+      <thead>
+        <tr>
+          <th>Código</th>
+          <th>Tipo</th>
+          <th>Descripción</th>
+          <th id="thFabricante" style="display:none;">Fabricante</th>
+          <th id="thInvima" style="display:none;">Reg. INVIMA</th>
+          <th>Lote</th>
+          <th>Fecha Venc.</th>
+          <th>Cantidad</th>
+          <th>Días Rest.</th>
+          <th>Estado</th>
+          <th>Acción</th>
+        </tr>
+      </thead>
+      <tbody id="tabla">
+        <tr>
+          <td colspan="10">
+            <div class="empty-state">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/>
+              </svg>
+              <h3>No hay datos cargados</h3>
+              <p>Carga un archivo Excel o agrega productos manualmente</p>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="fecha-actualizado" id="fechaActualizado"></div>
+</div>
+
+
+<!-- ══════════════ MODALES ══════════════ -->
+
+<!-- Modal Retiro -->
+<div id="modalRetiro" class="modal">
+  <div class="modal-content">
+    <div class="modal-header" id="tituloModalRetiro">🗑️ Retirar Producto</div>
+    <div class="modal-body">
+      <p><strong>Producto:</strong> <span id="retiroProducto"></span></p>
+      <p><strong>Lote:</strong> <span id="retiroLote"></span></p>
+      <p style="margin-top:12px;">Nombre de quien retira *</p>
+      <input type="text" id="retiroNombre" class="input-modal" placeholder="Tu nombre completo" maxlength="60">
+      <p style="margin-top:10px;">Motivo del retiro:</p>
+      <select id="retiroMotivoPre" class="input-modal">
+        <option value="">-- Seleccionar motivo --</option>
+        <option>Próximo a vencer</option>
+        <option>Vencido</option>
+        <option>Deterioro / daño físico</option>
+        <option>Retiro del mercado (INVIMA)</option>
+        <option>No cumple especificaciones técnicas</option>
+        <option>Devolución al proveedor</option>
+        <option>Destrucción o desnaturalización</option>
+        <option>Otro</option>
+      </select>
+      <input type="text" id="retiroMotivo" class="input-modal" placeholder="Especifica (opcional)" maxlength="120" style="margin-top:5px;">
+    </div>
+    <div class="modal-footer">
+      <button class="btn-modal btn-modal-secondary" onclick="cerrarModal('modalRetiro')">Cancelar</button>
+      <button class="btn-modal btn-modal-danger"    onclick="confirmarRetiro()">Confirmar Retiro</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Cuarentena -->
+<div id="modalCuarentena" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">🟣 Poner en Cuarentena</div>
+    <div class="modal-body">
+      <div style="background:#f3e5f5;border-radius:8px;padding:12px;margin-bottom:14px;font-size:13px;" id="cuarentenaModalInfo">
+        <strong style="color:#6c3483;">📋 Res. 1403/2007 – Art. 3.4.6:</strong><br>
+        Cuarentena: estado provisional de <strong>aislamiento</strong> mientras se evalúa el producto. Aplica a medicamentos e insumos con empaque comprometido, contaminación sospechada o no conformidad.
+        El producto <strong>NO debe utilizarse ni dispensarse</strong> hasta decisión formal.
+      </div>
+      <p><strong>Producto:</strong> <span id="cuarProducto"></span></p>
+      <p><strong>Lote:</strong> <span id="cuarLote"></span></p>
+      <p style="margin-top:12px;">Nombre de quien aplica cuarentena *</p>
+      <input type="text" id="cuarNombre" class="input-modal" placeholder="Nombre del responsable" maxlength="60">
+      <p style="margin-top:10px;">Motivo de cuarentena *</p>
+      <select id="cuarMotivoPre" class="input-modal">
+        <option value="">-- Seleccionar motivo --</option>
+        <option>Pendiente verificación de documentos</option>
+        <option>Inspección de calidad en curso</option>
+        <option>Sospecha de eventos adversos / PRM</option>
+        <option>Alerta INVIMA pendiente</option>
+        <option>Condiciones de almacenamiento inadecuadas</option>
+        <option>Producto devuelto – evaluación pendiente</option>
+        <option>Registro sanitario en verificación</option>
+        <option>Otro</option>
+      </select>
+      <input type="text" id="cuarMotivoDetalle" class="input-modal" placeholder="Detalle adicional (opcional)" maxlength="150" style="margin-top:5px;">
+    </div>
+    <div class="modal-footer">
+      <button class="btn-modal btn-modal-secondary"   onclick="cerrarModal('modalCuarentena')">Cancelar</button>
+      <button class="btn-modal btn-modal-cuarentena"  onclick="confirmarCuarentena()">🟣 Aplicar Cuarentena</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Liberar -->
+<div id="modalLiberar" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">✅ Liberar de Cuarentena</div>
+    <div class="modal-body">
+      <p><strong>Producto:</strong> <span id="liberarProducto"></span></p>
+      <p><strong>Lote:</strong> <span id="liberarLote"></span></p>
+      <p style="margin-top:12px;">Nombre del responsable que autoriza *</p>
+      <input type="text" id="liberarNombre" class="input-modal" placeholder="Nombre del QF / Regente responsable" maxlength="60">
+      <p style="margin-top:10px;">Resultado de la evaluación:</p>
+      <select id="liberarDecision" class="input-modal">
+        <option value="aprobado">✅ Aprobado – disponible para dispensación</option>
+        <option value="rechazado">❌ Rechazado – debe retirarse</option>
+        <option value="reprocesar">🔄 Reprocesamiento requerido</option>
+      </select>
+      <input type="text" id="liberarObservacion" class="input-modal" placeholder="Observación adicional (opcional)" maxlength="150" style="margin-top:5px;">
+    </div>
+    <div class="modal-footer">
+      <button class="btn-modal btn-modal-secondary" onclick="cerrarModal('modalLiberar')">Cancelar</button>
+      <button class="btn-modal btn-modal-liberar"   onclick="confirmarLiberar()">✅ Confirmar Decisión</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Notificaciones -->
+<div id="modalNotificaciones" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">🔔 Configurar Alertas</div>
+    <div class="modal-body" id="modalBodyNotif"></div>
+    <div class="modal-footer">
+      <button class="btn-modal btn-modal-secondary" onclick="cerrarModal('modalNotificaciones')">Cancelar</button>
+      <button class="btn-modal btn-modal-primary"   onclick="activarNotificaciones()">Activar Alertas</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Historial -->
+<div id="modalHistorial" class="modal">
+  <div class="modal-content" style="max-width:700px;">
+    <div class="modal-header">📜 Historial de Movimientos</div>
+    <div class="modal-body" id="historialBody">
+      <div class="empty-state"><p>No hay movimientos registrados</p></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-modal btn-modal-secondary" onclick="cerrarModal('modalHistorial')">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Detalle con Foto -->
+<div id="modalDetalle" class="modal-detalle">
+  <div class="modal-detalle-contenido">
+    <div class="modal-detalle-header" id="detalleHeader">
+      <h3 id="detalleTituloModal">📦 Detalle del Producto</h3>
+      <button class="modal-detalle-close" onclick="cerrarModalDetalle()">×</button>
+    </div>
+    <div class="modal-detalle-body">
+      <div class="foto-container">
+        <div id="fotoPlaceholder" class="foto-placeholder">📷</div>
+        <img id="fotoPreview" class="foto-preview" style="display:none;">
+        <input type="file" id="cameraInput" class="camera-input" accept="image/*" capture="environment" onchange="procesarFoto()">
+        <button class="btn-foto" onclick="tomarFoto()">
+          <span>📷</span><span id="btnFotoTexto">Tomar Foto</span>
+        </button>
+      </div>
+      <div class="info-detalle">
+        <div class="info-item"><div class="info-label">📦 Código:</div><div class="info-valor" id="detalleProducto">-</div></div>
+        <div class="info-item"><div class="info-label">🏷️ Tipo:</div><div class="info-valor" id="detalleTipo">-</div></div>
+        <div class="info-item"><div class="info-label">📝 Descripción:</div><div class="info-valor" id="detalleDescripcion">-</div></div>
+        <div class="info-item"><div class="info-label">🔢 Lote:</div><div class="info-valor" id="detalleLote">-</div></div>
+        <div class="info-item"><div class="info-label">📅 Vencimiento:</div><div class="info-valor" id="detalleVencimiento">-</div></div>
+        <div class="info-item"><div class="info-label">📊 Cantidad:</div><div class="info-valor" id="detalleCantidad">-</div></div>
+        <div class="info-item"><div class="info-label">⏰ Días restantes:</div><div class="info-valor" id="detalleDias">-</div></div>
+        <div class="info-item"><div class="info-label">🚦 Estado:</div><div class="info-valor" id="detalleEstado">-</div></div>
+        <!-- Campos compartidos DM + MED -->
+        <div class="info-item" id="detalleFilaFabricante" style="display:none;"><div class="info-label">🏭 Fabricante:</div><div class="info-valor" id="detalleFabricante">-</div></div>
+        <div class="info-item" id="detalleFilaInvima" style="display:none;"><div class="info-label">🏛️ Reg. Sanitario:</div><div class="info-valor" id="detalleInvima">-</div></div>
+        <div class="info-item" id="detalleFilaFechaRS" style="display:none;"><div class="info-label">📋 Venc. Reg. Sanitario:</div><div class="info-valor" id="detalleFechaRS">-</div></div>
+        <div class="info-item" id="detalleFilaConc" style="display:none;"><div class="info-label" id="detalleLabelConc">📐 Serie / Ref.:</div><div class="info-valor" id="detalleConc">-</div></div>
+        <div class="info-item" id="detalleFilaAlmac" style="display:none;"><div class="info-label">🌡️ Almacenamiento:</div><div class="info-valor" id="detalleAlmac">-</div></div>
+        <div class="info-item" id="detalleFilaRecep" style="display:none;"><div class="info-label">📥 Fecha Recepción:</div><div class="info-valor" id="detalleRecep">-</div></div>
+        <!-- Campos por tipo -->
+        <div class="info-item" id="detalleFilaDCI"     style="display:none;"><div class="info-label">💊 Principio Activo:</div><div class="info-valor" id="detalleDCI">-</div></div>
+        <div class="info-item" id="detalleFilaForma"   style="display:none;"><div class="info-label">💊 Forma Farmacéutica:</div><div class="info-valor" id="detalleForma">-</div></div>
+        <div class="info-item" id="detalleFilaTemp"    style="display:none;"><div class="info-label">🌡️ Temperatura:</div><div class="info-valor" id="detalleTemp">-</div></div>
+        <div class="info-item" id="detalleFilaHumedad" style="display:none;"><div class="info-label">💧 Humedad Relativa:</div><div class="info-valor" id="detalleHumedad">-</div></div>
+        <div class="info-item" id="detalleFilaVida"    style="display:none;"><div class="info-label">⏳ Vida Útil:</div><div class="info-valor" id="detalleVida">-</div></div>
+      </div>
+      <div class="cuarentena-detalle" id="detalleCuarentenaInfo" style="display:none;">
+        <p><strong>🟣 EN CUARENTENA (Res. 1403/2007)</strong></p>
+        <p id="detalleCuarFecha"></p>
+        <p id="detalleCuarNombre"></p>
+        <p id="detalleCuarMotivo"></p>
+      </div>
+      <div style="text-align:center;margin-top:15px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;" id="detalleAcciones">
+        <button class="btn-accion btn-retirar"    style="padding:10px 18px;font-size:13px;" id="btnDetalleRetirar"    onclick="retirarDesdeDetalle()">🗑️ Retirar</button>
+        <button class="btn-accion btn-cuarentena" style="padding:10px 18px;font-size:13px;display:none;" id="btnDetalleCuarentena" onclick="cuarentenaDesdeDetalle()">🟣 Cuarentena</button>
+        <button class="btn-accion btn-liberar"    style="padding:10px 18px;font-size:13px;display:none;" id="btnDetalleLiberar"    onclick="liberarDesdeDetalle()">✅ Liberar</button>
+        <button class="btn-accion btn-restaurar"  style="padding:10px 18px;font-size:13px;display:none;" id="btnDetalleRestaurar"  onclick="restaurarDesdeDetalle()">↩️ Restaurar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Agregar Producto -->
+<div id="modalAgregar" class="modal">
+  <div class="modal-content" style="max-width:660px;">
+    <div class="modal-header" id="tituloModalAgregar">➕ Agregar Producto Nuevo</div>
+    <div class="modal-body">
+      <form id="formAgregar" onsubmit="return false;">
+
+        <!-- Tipo -->
+        <div class="form-group">
+          <label class="form-label">🏷️ Tipo de producto *</label>
+          <select id="agregarTipo" class="form-input" onchange="onTipoChange()">
+            <option value="DM">🔬 DM — Dispositivo Médico</option>
+            <option value="I">💊 I — Medicamento</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">📦 Código / Material *</label>
+            <input type="text" id="agregarMaterial" class="form-input" placeholder="Ej: 553792" maxlength="60">
+          </div>
+          <div class="form-group">
+            <label class="form-label">🔢 Lote *</label>
+            <input type="text" id="agregarLote" class="form-input" placeholder="Ej: 1L-5241645">
+            <div class="form-hint">Si no aplica, escribe NA</div>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">📝 Descripción *</label>
+          <input type="text" id="agregarDescripcion" class="form-input" placeholder="Nombre completo del producto" maxlength="200">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">📅 Fecha de Vencimiento</label>
+            <input type="date" id="agregarFechaVenc" class="form-input">
+            <div class="form-hint">Deja vacío si no aplica</div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">📅 Fecha de Recepción</label>
+            <input type="date" id="agregarFechaRecep" class="form-input">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">📊 Cantidad *</label>
+          <input type="text" id="agregarCantidad" class="form-input" placeholder="Ej: 100 UN, 500 ML, 4" maxlength="60">
+        </div>
+
+        <!-- Sección MEDICAMENTOS -->
+        <div class="seccion-medicamento" id="seccionMedicamento">
+          <h4>💊 Datos adicionales – Medicamento (Res. 1403/2007)</h4>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">🏛️ Registro INVIMA</label>
+              <input type="text" id="agregarInvima" class="form-input" placeholder="Ej: INVIMA 2024M-0012345" maxlength="60">
+            </div>
+            <div class="form-group">
+              <label class="form-label">🏭 Fabricante / Laboratorio</label>
+              <input type="text" id="agregarFabricante" class="form-input" placeholder="Nombre del laboratorio" maxlength="100">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">💊 Principio Activo (DCI)</label>
+              <input type="text" id="agregarPrincipioActivo" class="form-input" placeholder="Denominación Común Internacional" maxlength="100">
+            </div>
+            <div class="form-group">
+              <label class="form-label">📐 Concentración</label>
+              <input type="text" id="agregarConcentracion" class="form-input" placeholder="Ej: 500 mg" maxlength="60">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">💉 Forma Farmacéutica</label>
+              <select id="agregarFormaFarm" class="form-input">
+                <option value="">-- Seleccionar --</option>
+                <option>Tableta</option><option>Cápsula</option>
+                <option>Jarabe / Suspensión oral</option><option>Solución inyectable</option>
+                <option>Crema / Ungüento</option><option>Gotas</option>
+                <option>Inhalador</option><option>Parche transdérmico</option>
+                <option>Supositorio</option><option>Polvo para reconstituir</option><option>Otro</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">🌡️ Condiciones de Almacenamiento</label>
+              <select id="agregarCondAlmac" class="form-input">
+                <option value="">-- Seleccionar --</option>
+                <option>Temperatura ambiente (15–30°C)</option>
+                <option>Refrigeración (2–8°C)</option>
+                <option>Congelación (≤ -20°C)</option>
+                <option>Proteger de la luz</option>
+                <option>Proteger de la humedad</option>
+                <option>Cadena de frío estricta</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Cuarentena al agregar -->
+          <div class="seccion-cuarentena-form">
+            <h4>🟣 Estado de Cuarentena (Res. 1403/2007, Art. 3.4.6)</h4>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+              <input type="checkbox" id="agregarEnCuarentena" style="width:18px;height:18px;cursor:pointer;">
+              <label for="agregarEnCuarentena" style="cursor:pointer;font-weight:bold;color:#6c3483;">
+                Ingresar en estado de CUARENTENA al guardar
+              </label>
+            </div>
+            <div id="cuarentenaFormOpciones" style="display:none;">
+              <div class="form-group">
+                <label class="form-label">Responsable que aplica cuarentena</label>
+                <input type="text" id="agregarCuarNombre" class="form-input" placeholder="Nombre del responsable" maxlength="60">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Motivo de cuarentena</label>
+                <select id="agregarCuarMotivo" class="form-input">
+                  <option value="">-- Seleccionar motivo --</option>
+                  <option>Pendiente verificación de documentos</option>
+                  <option>Inspección de calidad en curso</option>
+                  <option>Producto devuelto – evaluación pendiente</option>
+                  <option>Alerta INVIMA pendiente</option>
+                  <option>Condiciones de almacenamiento inadecuadas</option>
+                  <option>Registro sanitario en verificación</option>
+                  <option>Otro</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top:12px;">
+          <label class="form-label">📸 Foto del Producto (Opcional)</label>
+          <input type="file" id="fotoAgregarInput" class="camera-input" accept="image/*" capture="environment" onchange="procesarFotoAgregar()">
+          <button type="button" class="btn-tomar-foto-form" onclick="document.getElementById('fotoAgregarInput').click()">
+            <span>📷</span><span id="btnFotoAgregarTexto">Tomar Foto</span>
+          </button>
+          <div id="fotoAgregarPreview" style="display:none;text-align:center;">
+            <img id="fotoAgregarImg" class="foto-preview-agregar">
+          </div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-modal btn-modal-secondary" onclick="cerrarModal('modalAgregar')">Cancelar</button>
+      <button class="btn-modal btn-modal-primary"   onclick="guardarProductoNuevo()">💾 Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ JAVASCRIPT ══════════════ -->
+<script>
+// ── Variables globales ──────────────────────────────────────────────────────
+let datosOriginales   = [];
+let datosBotiquin     = [];
+let vistaBotiquin     = false;
+let filtroBotiquin    = 'todos'; // 'todos'|'rojo'|'amarillo'|'verde'|'desabastecido'
+let filtroNombreBot   = 'todos';
+let filtroActual      = 'todos';
+let filtroTipo        = 'todos';
+let tabActual         = 'DM';
+let deferredPrompt    = null;
+let notificacionesActivas   = false;
+let alertasInAppActivas     = false;
+let esPrimeraVez = true;
+let productosRetirados   = {};
+let productosCuarentena  = {};
+let historialMovimientos = [];
+let itemRetiroActual     = null;
+let itemCuarentenaActual = null;
+let itemLiberarActual    = null;
+let fotosProductos       = {};
+let productoDetalleActual = null;
+let fotoProductoNuevo    = null;
+
+const esIOS     = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+const esAndroid = /Android/.test(navigator.userAgent);
+const soportaNotificationAPI = 'Notification' in window && !esIOS;
+
+// Mapeo de columnas del Excel
+const COLS = {
+  material:  ['Material', 'Código', 'Codigo', 'material'],
+  tipo:      ['TIPO DE PRODUCTO FARMACÉUTICO', 'TIPO DE PRODUCTO FARMACEUTICO', 'Tipo', 'tipo'],
+  nombre:    ['Texto breve de material', 'Descripcion', 'Nombre', 'nombre'],
+  dci:       ['PRINCIPIO ACTIVO; DESCRIPCIÓN', 'PRINCIPIO ACTIVO; DESCRIPCION', 'Principio Activo', 'DCI'],
+  conc:      ['CONCENTRACIÓN\nSERIE Y/O REFERENCIA', 'CONCENTRACIÓN / SERIE', 'Concentracion', 'Concentración'],
+  formaFarm: ['FORMA FARMACÉUTICA MEDICAMENTO ', 'FORMA FARMACÉUTICA MEDICAMENTO', 'Forma Farmaceutica'],
+  fabricante:['LABORATORIO FABRICANTE', 'Fabricante', 'Laboratorio'],
+  lote:      ['Lote', 'lote', 'LOTE'],
+  fechaVenc: ['Fecha Vencimiento', 'FechaVencimiento', 'FECHA VENCIMIENTO'],
+  invima:    [' NÚMERO REGISTRO SANITARIO O\nPERMISO COMERCIALIZACIÓN', ' NÚMERO REGISTRO SANITARIO O\r\nPERMISO COMERCIALIZACIÓN', ' NÚMERO REGISTRO SANITARIO OPERMISO COMERCIALIZACIÓN', 'NÚMERO REGISTRO SANITARIO O\nPERMISO COMERCIALIZACIÓN', 'NÚMERO REGISTRO SANITARIO', 'Registro INVIMA', 'INVIMA', 'Registro Sanitario'],
+  fechaRS:   ['FECHA DE VENCIMIENTO REGISTRO SANITARIO O\nPERMISO COMERCIALIZACIÓN', 'FECHA DE VENCIMIENTO REGISTRO SANITARIO O\r\nPERMISO COMERCIALIZACIÓN', 'FECHA DE VENCIMIENTO REGISTRO SANITARIO OPERMISO COMERCIALIZACIÓN', 'FECHA VENC. REGISTRO SANITARIO'],
+  cantidad:  ['Cantidad UM', 'Cantidad', 'CANTIDAD'],
+  fechaRecep:['FECHA DE RECEPCION', 'Fecha Recepcion', 'FECHA RECEPCION'],
+  almac:     ['Cond. Almacenamiento', 'CONDICIONES ALMACENAMIENTO', 'Condiciones Almacenamiento'],
+  temp:      ['TEMPERATURA °C', 'Temperatura', 'TEMPERATURA'],
+  humedad:   ['% HUMEDAD RELATIVA', 'Humedad', '% HUMEDAD'],
+  vidaUtil:  ['VIDA ÚTIL', 'Vida Util', 'VIDA UTIL'],
+  foto:      ['FOTO INSUMO', 'Foto', 'foto'],
+};
+
+function getCol(item, campo) {
+  const claves = COLS[campo];
+  if (!claves) return ''; // campo desconocido - no romper
+  for (const k of claves) { if (item[k] !== undefined && item[k] !== '') return item[k]; }
+  // Fallback: comparar normalizando saltos de línea y espacios (para columnas Excel con \n en encabezado)
+  const norm = s => s.replace(/\r?\n/g, ' ').trim().toLowerCase();
+  for (const k of claves) {
+    const kn = norm(k);
+    for (const ik of Object.keys(item)) {
+      if (norm(ik) === kn && item[ik] !== undefined && item[ik] !== '') return item[ik];
+    }
+  }
+  return '';
+}
+
+// ── Init ────────────────────────────────────────────────────────────────────
+if (esIOS) { document.getElementById('platformBadge').textContent='🍎 iOS'; document.getElementById('platformBadge').className='platform-badge ios-badge'; }
+else if (esAndroid) { document.getElementById('platformBadge').textContent='🤖 Android'; document.getElementById('platformBadge').className='platform-badge android-badge'; }
+else { document.getElementById('platformBadge').textContent='💻 Desktop'; }
+
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('service-worker.js').catch(()=>{}));
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt=e; document.getElementById('installPrompt').style.display='flex'; });
+window.addEventListener('online',  () => { document.getElementById('statusIndicator').innerHTML='🟢 En línea'; });
+window.addEventListener('offline', () => { document.getElementById('statusIndicator').innerHTML='🔴 Sin conexión'; });
+
+window.addEventListener('load', function() {
+  cargarStorage();
+  aplicarTab(tabActual, false);
+  if (datosOriginales.length > 0) {
+    document.getElementById('excelHint').style.display = 'none';
+    document.getElementById('btnExport').disabled = false;
+    procesarDatos();
+  }
+  verificarEstadoNotificaciones();
+  setTimeout(verificarUrgentesYMostrar, 1200);
+  document.getElementById('agregarEnCuarentena').addEventListener('change', function() {
+    document.getElementById('cuarentenaFormOpciones').style.display = this.checked ? 'block' : 'none';
+  });
+});
+
+setInterval(() => {
+  if ((notificacionesActivas || alertasInAppActivas) && datosOriginales.length > 0) verificarUrgentesYMostrar();
+}, esIOS ? 30000 : 3600000);
+
+document.getElementById('excelFile').addEventListener('change', leerExcel);
+
+// ── TABS ────────────────────────────────────────────────────────────────────
+function cambiarTab(tab) {
+  // legacy - no usado
+}
+function filtrarPorTipo(tipo) {
+  filtroTipo = tipo;
+  // Activar botón
+  document.querySelectorAll('.btn-tipo').forEach(b => b.classList.remove('activo'));
+  document.querySelectorAll('.btn-tipo').forEach(b => {
+    if (b.dataset.tipo === tipo) b.classList.add('activo');
+  });
+  if (datosOriginales.length > 0) procesarDatos();
+}
+
+function aplicarTab(tab, guardar) {
+  // Sin pestañas — inicializa banner cuarentena
+  document.getElementById('cuarentenaInfo').className = 'cuarentena-info visible';
+  document.getElementById('cuarentenaInfoTexto').innerHTML = '🟣 <strong>Cuarentena (Res. 1403/2007):</strong> Estado provisional de <strong>aislamiento</strong> de cualquier producto mientras se evalúa su conformidad. El producto <strong>NO debe utilizarse ni dispensarse</strong> hasta decisión formal del responsable.';
+  document.getElementById('tarjetaCuarentena').style.display = '';
+  document.getElementById('btnFiltroCuarentena').style.display = '';
+  document.getElementById('thFabricante').style.display = '';
+  document.getElementById('thInvima').style.display = '';
+}
+
+// ── EXCEL ───────────────────────────────────────────────────────────────────
+function leerExcel(e) {
+  const file = e.target.files[0]; if (!file) return;
+  mostrarLoading(true);
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const wb = XLSX.read(new Uint8Array(evt.target.result), { type:'array', cellDates:true, cellNF:false, cellText:false });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const filas = XLSX.utils.sheet_to_json(sheet, { raw:false, dateNF:'dd/mm/yyyy', defval:'' });
+      if (filas.length === 0) { alert('⚠️ El archivo no contiene datos'); mostrarLoading(false); return; }
+
+      // Reimportar fotos base64 — aceptar data:image aunque esté truncado
+      let fotosReimportadas = 0;
+      filas.forEach(f => {
+        const fotoVal = getCol(f, 'foto');
+        const mat   = getCol(f, 'material');
+        const lote  = getCol(f, 'lote') || 'NA';
+        const key   = `${mat}_${lote}`;
+        if (typeof fotoVal === 'string' && fotoVal.length > 100 && fotoVal.includes('data:image')) {
+          // Reconstruir prefijo si fue truncado al inicio
+          let foto = fotoVal;
+          if (!foto.startsWith('data:image')) {
+            const idx = foto.indexOf('data:image');
+            if (idx >= 0) foto = foto.substring(idx);
+          }
+          fotosProductos[key] = foto;
+          fotosReimportadas++;
+        }
+      });
+      if (fotosReimportadas > 0) guardarFotos();
+
+      datosOriginales = filas;
+
+      // Leer hoja BOTIQUIN si existe
+      const hojaBotiquin = wb.SheetNames.find(n => n.toUpperCase().includes('BOTIQUIN') || n.toUpperCase().includes('BOTIQUÍN'));
+      if (hojaBotiquin) {
+        const sheetBot = wb.Sheets[hojaBotiquin];
+        datosBotiquin = XLSX.utils.sheet_to_json(sheetBot, { raw:false, dateNF:'dd/mm/yyyy', defval:'' });
+        try { localStorage.setItem('diaD41_botiquin', JSON.stringify(datosBotiquin)); } catch(e){}
+      }
+
+      guardarStorage();
+      document.getElementById('excelHint').style.display = 'none';
+      document.getElementById('btnExport').disabled = false;
+      procesarDatos();
+      if (vistaBotiquin) procesarBotiquin();
+      mostrarLoading(false);
+      const msgBot = hojaBotiquin ? ` | Botiquín: ${datosBotiquin.length} items` : '';
+      mostrarAlertaTemporal(`✅ Excel cargado — ${filas.length} registros${msgBot}`, 'info');
+      setTimeout(verificarUrgentesYMostrar, 800);
+    } catch (err) { mostrarLoading(false); alert('❌ Error al procesar: ' + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ── FECHAS ──────────────────────────────────────────────────────────────────
+function convertirFecha(f) {
+  if (!f || f === 'NA' || f === 'N/A' || f === '') return null;
+  if (f instanceof Date) return isNaN(f) ? null : f;
+  if (typeof f === 'string') {
+    f = f.trim();
+    if (f.includes('/')) {
+      const p = f.split('/');
+      if (p.length === 3) {
+        const yr = parseInt(p[2]);
+        if (yr > 2100 || yr < 1990) return null;
+        return new Date(yr, parseInt(p[1])-1, parseInt(p[0]));
+      }
+    }
+    if (f.includes('-') && f.length <= 10) return new Date(f);
+  }
+  if (typeof f === 'number') return new Date((f-25569)*86400*1000);
+  return null;
+}
+function formatearFecha(d) {
+  if (!d) return 'N/A';
+  return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`;
+}
+function calcularDias(fv) {
+  const v = convertirFecha(fv); if (!v) return null;
+  const hoy = new Date(); hoy.setHours(0,0,0,0); v.setHours(0,0,0,0);
+  return Math.ceil((v-hoy)/(1000*60*60*24));
+}
+function obtenerEstado(fv) {
+  const d = calcularDias(fv); if (d === null) return null;
+  if (d < 180) return 'rojo';
+  if (d <= 365) return 'amarillo';
+  return 'verde';
+}
+
+// ── PROCESAR / RENDERIZAR ───────────────────────────────────────────────────
+function procesarDatos() {
+  const esMed = false; // legacy — lógica ahora usa item._tipo
+  const tabla    = document.getElementById('tabla');
+  const alertasD = document.getElementById('alertas');
+  tabla.innerHTML = '';
+  const alertaInfo = alertasD.querySelector('.alerta-info');
+  alertasD.innerHTML = '';
+  if (alertaInfo) alertasD.appendChild(alertaInfo);
+
+  let rojo=0, amarillo=0, verde=0, retirado=0, cuarentena=0, total=0;
+  let urgentes8=[], vencidos=[], cuarItems=[];
+
+  // Sin tabs — mostrar todos, clasificar por tipo
+  const datosFiltrados = datosOriginales.filter(item => {
+    const tipoRaw = (getCol(item, 'tipo') || '').toString().trim().toUpperCase();
+    let tipo = 'DM';
+    if (tipoRaw === 'M')  tipo = 'M';
+    else if (tipoRaw === 'I') tipo = 'I';
+    else if (tipoRaw === 'RD') tipo = 'RD';
+    else tipo = 'DM';
+    item._tipo = tipo;
+    item._key  = `${getCol(item,'material')}_${getCol(item,'lote') || 'NA'}`;
+    // Filtro de tipo si está activo
+    if (filtroTipo !== 'todos') return item._tipo === filtroTipo;
+    return true;
+  });
+
+  datosFiltrados.forEach(item => {
+    const idxGlobal = datosOriginales.indexOf(item);
+    const fv  = getCol(item, 'fechaVenc');
+    const key = item._key;
+    const estaRetirado    = productosRetirados[key];
+    const estaEnCuarentena = productosCuarentena[key];
+
+    const dr = calcularDias(fv);
+    let estado;
+    if (estaRetirado) estado = 'retirado';
+    else if (estaEnCuarentena) estado = 'cuarentena';
+    else estado = obtenerEstado(fv) || 'sin-fecha';
+
+    total++;
+    if (estaRetirado)   retirado++;
+    else if (estaEnCuarentena) { cuarentena++; cuarItems.push(item); }
+    else {
+      if (estado === 'rojo')    rojo++;
+      if (estado === 'amarillo') amarillo++;
+      if (estado === 'verde')    verde++;
+      if (dr !== null && dr < 0) vencidos.push(item);
+      if (dr !== null && dr >= 0 && dr <= 8) urgentes8.push(item);
+    }
+
+    const desc       = getCol(item, 'nombre')    || 'N/A';
+    const lote       = getCol(item, 'lote')      || 'NA';
+    const cantidad   = getCol(item, 'cantidad')  || 'N/A';
+    const material   = getCol(item, 'material')  || 'N/A';
+    const fabricante = getCol(item, 'fabricante')|| '';
+    const invima     = getCol(item, 'invima')    || '';
+    const dci        = getCol(item, 'dci')       || '';
+
+    const fvDate = convertirFecha(fv);
+    const fvStr  = fvDate ? formatearFecha(fvDate) : (fv || 'N/A');
+
+    const diasHTML = estaRetirado || estaEnCuarentena ? '-' : (
+      dr === null ? 'N/A' :
+      dr < 0 ? `<span style="color:#e74c3c;font-weight:bold;">VENCIDO ${Math.abs(dr)}d</span>` :
+               `${dr} días`
+    );
+
+    let estadoBadge = `<span class="badge badge-${estado}">${
+      estado==='rojo'?'CRÍTICO':estado==='amarillo'?'PRECAUCIÓN':estado==='verde'?'NORMAL':
+      estado==='cuarentena'?'CUARENTENA':estado==='retirado'?'RETIRADO':'SIN FECHA'}</span>`;
+    if (dr !== null && dr >= 0 && dr <= 8 && !estaRetirado && !(estaEnCuarentena&&esMed))
+      estadoBadge += '<br><span class="badge badge-rojo" style="margin-top:4px;">URGENTE</span>';
+    if (invima && !estaRetirado && !(estaEnCuarentena&&esMed))
+      estadoBadge += '<br><span class="badge badge-invima" style="margin-top:4px;">INVIMA</span>';
+
+    let botonesAccion = '';
+    if (estaRetirado) {
+      botonesAccion = `<button class="btn-accion btn-restaurar" onclick="event.stopPropagation();restaurarProducto(this.dataset.key)" data-key="${key}">↩️ Restaurar</button>`;
+      if (productosRetirados[key]) botonesAccion += `<div class="info-retiro">Por: ${productosRetirados[key].retiradoPor}</div>`;
+    } else if (estaEnCuarentena && esMed) {
+      botonesAccion = `<button class="btn-accion btn-liberar" onclick="event.stopPropagation();abrirModalLiberar(${idxGlobal})">✅ Liberar</button>`;
+      botonesAccion += `<div class="info-retiro" style="color:#8e44ad;">🟣 ${productosCuarentena[key].responsable||'Anónimo'}</div>`;
+    } else {
+      botonesAccion = `<button class="btn-accion btn-retirar" onclick="event.stopPropagation();abrirModalRetiro(${idxGlobal})">🗑️ Retirar</button>`;
+      botonesAccion += `<button class="btn-accion btn-cuarentena" onclick="event.stopPropagation();abrirModalCuarentena(${idxGlobal})">🟣 Cuarentena</button>`;
+    }
+
+    const tipoInfo = {
+      'DM': { badge:'badge-dm',  label:'🔬 DM' },
+      'I':  { badge:'badge-ins', label:'📦 I'  },
+      'M':  { badge:'badge-med', label:'💊 M'  },
+      'RD': { badge:'badge-rd',  label:'🧪 RD' },
+    };
+    const t = tipoInfo[item._tipo] || tipoInfo['DM'];
+    const tipoBadge = `<span class="badge ${t.badge}">${t.label}</span>`;
+    const celFab = `<td style="font-size:12px;max-width:120px;">${fabricante || '-'}</td>
+    <td style="font-size:12px;max-width:110px;color:#000000;">${invima || '-'}</td>`;
+
+    const fila = document.createElement('tr');
+    fila.className = `estado-${estado} fila-clickable`;
+    if (dr !== null && dr < 0 && !estaRetirado && !estaEnCuarentena) fila.classList.add('vencido');
+    if (dr !== null && dr >= 0 && dr <= 8 && !estaRetirado && !estaEnCuarentena) fila.classList.add('urgente-8dias');
+    fila.dataset.estado     = estado;
+    fila.dataset.urgente    = (dr !== null && dr >= 0 && dr <= 8 && !estaRetirado && !estaEnCuarentena) ? 'true' : 'false';
+    fila.dataset.retirado   = estaRetirado ? 'true' : 'false';
+    fila.dataset.cuarentena = estaEnCuarentena ? 'true' : 'false';
+    fila.onclick = e => { if (e.target.tagName !== 'BUTTON' && !e.target.closest('button')) mostrarDetalle(item); };
+
+    fila.innerHTML = `
+      <td><strong>${material}</strong></td>
+      <td>${tipoBadge}</td>
+      <td>${desc}${dci && (item._tipo==='M'||item._tipo==='I') ? `<br><small style="color:#16a085;">${dci}</small>` : ''}</td>
+      ${celFab}
+      <td>${lote}</td>
+      <td>${fvStr}</td>
+      <td style="text-align:center;">${cantidad}</td>
+      <td style="text-align:center;">${diasHTML}</td>
+      <td style="text-align:center;">${estadoBadge}</td>
+      <td style="text-align:center;">${botonesAccion}</td>
+    `;
+    tabla.appendChild(fila);
+  });
+
+  if (tabla.children.length === 0) {
+    tabla.innerHTML = `<tr><td colspan="10"><div class="empty-state">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/></svg>
+      <h3>No hay productos en esta categoría</h3>
+      <p>Cambia de pestaña o agrega productos nuevos</p>
+    </div></td></tr>`;
+  }
+
+  document.getElementById('countRojo').textContent      = rojo;
+  document.getElementById('countAmarillo').textContent   = amarillo;
+  document.getElementById('countVerde').textContent      = verde;
+  document.getElementById('countRetirado').textContent   = retirado;
+  document.getElementById('countCuarentena').textContent = cuarentena;
+  document.getElementById('tarjetaCuarentena').style.display = '';
+  document.getElementById('countVencidos').textContent   = vencidos.length;
+  document.getElementById('tarjetaVencidos').style.display  = vencidos.length > 0 ? '' : 'none';
+  document.getElementById('btnFiltroVencidos').style.display = vencidos.length > 0 ? '' : 'none';
+
+  document.getElementById('totalItems').textContent =
+    `Total: ${total} | Activos: ${total-retirado-cuarentena} | Cuarentena: ${cuarentena} | Retirados: ${retirado}`;
+
+  // Alertas
+  if (cuarItems.length > 0) {
+    alertasD.innerHTML += `<div class="alerta alerta-cuarentena">
+      <strong>🟣 EN CUARENTENA — NO dispensar:</strong> ${cuarItems.length} medicamento(s)
+      <ul>${cuarItems.map(i => `<li>${getCol(i,'nombre')||getCol(i,'material')} (Lote: ${getCol(i,'lote')||'NA'})</li>`).join('')}</ul>
+    </div>`;
+  }
+  if (urgentes8.length > 0) {
+    alertasD.innerHTML += `<div class="alerta alerta-morado">
+      <strong>⚠️ URGENTE — ≤8 días:</strong> ${urgentes8.length} producto(s)
+      <ul>${urgentes8.map(i => {
+        const dr = calcularDias(getCol(i,'fechaVenc'));
+        return `<li><strong>${getCol(i,'nombre')||getCol(i,'material')}</strong> (Lote: ${getCol(i,'lote')||'NA'}) — ${dr} día${dr===1?'':'s'}</li>`;
+      }).join('')}</ul>
+    </div>`;
+  }
+  if (vencidos.length > 0) {
+    alertasD.innerHTML += `<div class="alerta alerta-rojo" style="display:flex;align-items:flex-start;gap:16px;">
+      <div style="flex-shrink:0;margin-top:2px;"><svg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 100 90\' width=\'52\' height=\'48\' style=\'flex-shrink:0;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.3));\'>  <polygon points=\'50,4 96,86 4,86\' fill=\'#f9ca24\' stroke=\'#2d3436\' stroke-width=\'4\' stroke-linejoin=\'round\'/>  <!-- Cráneo -->  <ellipse cx=\'50\' cy=\'44\' rx=\'16\' ry=\'14\' fill=\'#2d3436\'/>  <rect x=\'40\' y=\'55\' width=\'6\' height=\'8\' rx=\'2\' fill=\'#2d3436\'/>  <rect x=\'47\' y=\'55\' width=\'6\' height=\'8\' rx=\'2\' fill=\'#2d3436\'/>  <rect x=\'54\' y=\'55\' width=\'6\' height=\'8\' rx=\'2\' fill=\'#2d3436\'/>  <!-- Ojos -->  <ellipse cx=\'44\' cy=\'43\' rx=\'4\' ry=\'4.5\' fill=\'#f9ca24\'/>  <ellipse cx=\'56\' cy=\'43\' rx=\'4\' ry=\'4.5\' fill=\'#f9ca24\'/>  <!-- Huesos cruzados -->  <line x1=\'28\' y1=\'68\' x2=\'72\' y2=\'74\' stroke=\'#2d3436\' stroke-width=\'5\' stroke-linecap=\'round\'/>  <line x1=\'28\' y1=\'74\' x2=\'72\' y2=\'68\' stroke=\'#2d3436\' stroke-width=\'5\' stroke-linecap=\'round\'/>  <circle cx=\'26\' cy=\'68\' r=\'4\' fill=\'#2d3436\'/><circle cx=\'26\' cy=\'74\' r=\'4\' fill=\'#2d3436\'/>  <circle cx=\'74\' cy=\'68\' r=\'4\' fill=\'#2d3436\'/><circle cx=\'74\' cy=\'74\' r=\'4\' fill=\'#2d3436\'/></svg></div>
+      <div>
+        <strong style="font-size:17px;letter-spacing:0.5px;">PRODUCTOS VENCIDOS — NO USAR</strong>
+        <div style="font-size:13px;opacity:0.9;margin:2px 0 6px;">Retira inmediatamente del inventario activo</div>
+        <ul style="margin:0 0 0 16px;">${vencidos.slice(0,5).map(i => {
+          const dr = Math.abs(calcularDias(getCol(i,'fechaVenc'))||0);
+          return `<li><strong>${getCol(i,'nombre')||getCol(i,'material')}</strong> — ${dr} día${dr===1?'':'s'} vencido</li>`;
+        }).join('')}</ul>
+      </div>
+    </div>`;
+  }
+
+  filtrarTabla();
+  document.getElementById('fechaActualizado').textContent =
+    `Última actualización: ${new Date().toLocaleDateString('es-CO')} – ${new Date().toLocaleTimeString('es-CO')}`;
+}
+
+// ── FILTRAR ─────────────────────────────────────────────────────────────────
+function filtrarTabla() {
+  const busq = document.getElementById('buscar').value.toLowerCase();
+  document.querySelectorAll('#tabla tr').forEach(fila => {
+    if (!fila.dataset.estado) return;
+    const txt = fila.textContent.toLowerCase();
+    let pasaEstado = false;
+    if (filtroActual === 'todos')      pasaEstado = true;
+    else if (filtroActual === 'urgente')    pasaEstado = fila.dataset.urgente    === 'true';
+    else if (filtroActual === 'retirado')   pasaEstado = fila.dataset.retirado   === 'true';
+    else if (filtroActual === 'cuarentena') pasaEstado = fila.dataset.cuarentena === 'true';
+    else if (filtroActual === 'vencido')    pasaEstado = fila.classList.contains('vencido');
+    else pasaEstado = fila.dataset.estado === filtroActual;
+    fila.style.display = (txt.includes(busq) && pasaEstado) ? '' : 'none';
+  });
+}
+function filtrarPorEstado(estado) {
+  filtroActual = estado;
+  document.querySelectorAll('.btn-filtro').forEach(b => b.classList.remove('activo'));
+  document.querySelectorAll('.btn-filtro').forEach(b => {
+    const t = b.textContent;
+    if ((estado==='todos'&&t.includes('Todos'))||(estado==='rojo'&&t.includes('Crítico'))||
+        (estado==='amarillo'&&t.includes('Precaución'))||(estado==='verde'&&t.includes('Normal'))||
+        (estado==='urgente'&&t.includes('Urgente'))||(estado==='cuarentena'&&t.includes('Cuarentena'))||
+        (estado==='retirado'&&t.includes('Retirados'))||(estado==='vencido'&&t.includes('Vencidos')))
+      b.classList.add('activo');
+  });
+  if (datosOriginales.length > 0) procesarDatos(); else filtrarTabla();
+}
+
+// ── RETIRO ──────────────────────────────────────────────────────────────────
+function abrirModalRetiro(idxOrItem) {
+  const item = typeof idxOrItem === 'number' ? datosOriginales[idxOrItem] : idxOrItem;
+  itemRetiroActual = item;
+  document.getElementById('tituloModalRetiro').textContent = tabActual==='MED' ? '🗑️ Retirar Medicamento' : '🗑️ Retirar Insumo';
+  document.getElementById('retiroProducto').textContent = getCol(item,'nombre') || getCol(item,'material') || 'N/A';
+  document.getElementById('retiroLote').textContent = getCol(item,'lote') || 'N/A';
+  document.getElementById('retiroNombre').value = '';
+  document.getElementById('retiroMotivo').value = '';
+  document.getElementById('retiroMotivoPre').value = '';
+  document.getElementById('modalRetiro').style.display = 'block';
+}
+function confirmarRetiro() {
+  const nombre = document.getElementById('retiroNombre').value.trim();
+  if (!nombre) { alert('⚠️ Ingresa tu nombre'); return; }
+  const motivoPre   = document.getElementById('retiroMotivoPre').value;
+  const motivoExtra = document.getElementById('retiroMotivo').value.trim();
+  const motivo = motivoPre ? (motivoExtra ? `${motivoPre}: ${motivoExtra}` : motivoPre) : (motivoExtra || 'No especificado');
+  const item = itemRetiroActual;
+  const key  = item._key || `${getCol(item,'material')}_${getCol(item,'lote')||'NA'}`;
+  const reg = {
+    tipo:'retiro', material:getCol(item,'material'), descripcion:getCol(item,'nombre')||getCol(item,'material'),
+    lote:getCol(item,'lote')||'NA', cantidad:getCol(item,'cantidad')||'N/A', retiradoPor:nombre, motivo,
+    fecha:new Date().toISOString(), fechaFormateada:new Date().toLocaleString('es-CO')
+  };
+  productosRetirados[key] = reg;
+  historialMovimientos.unshift(reg);
+  guardarStorage();
+  cerrarModal('modalRetiro');
+  procesarDatos();
+  verificarUrgentesYMostrar();
+  mostrarAlertaTemporal(`✅ Retirado por ${nombre}`, 'info');
+}
+function restaurarProducto(key) {
+  if (confirm('¿Restaurar este producto al inventario activo?')) {
+    delete productosRetirados[key];
+    guardarStorage();
+    // Si no quedan más retirados, volver al filtro general
+    if (filtroActual === 'retirado' && Object.keys(productosRetirados).length === 0) {
+      filtroActual = 'todos';
+    }
+    procesarDatos();
+    verificarUrgentesYMostrar();
+    mostrarAlertaTemporal('✅ Producto restaurado al inventario activo', 'info');
+  }
+}
+
+// ── CUARENTENA ──────────────────────────────────────────────────────────────
+function abrirModalCuarentena(idxOrItem) {
+  const item = typeof idxOrItem === 'number' ? datosOriginales[idxOrItem] : idxOrItem;
+  itemCuarentenaActual = item;
+  document.getElementById('cuarProducto').textContent = getCol(item,'nombre') || getCol(item,'material') || 'N/A';
+  document.getElementById('cuarLote').textContent = getCol(item,'lote') || 'N/A';
+  document.getElementById('cuarNombre').value = '';
+  document.getElementById('cuarMotivoPre').value = '';
+  document.getElementById('cuarMotivoDetalle').value = '';
+  document.getElementById('modalCuarentena').style.display = 'block';
+}
+function confirmarCuarentena() {
+  const nombre   = document.getElementById('cuarNombre').value.trim();
+  const motivoPre= document.getElementById('cuarMotivoPre').value;
+  if (!nombre)    { alert('⚠️ Ingresa el nombre del responsable'); return; }
+  if (!motivoPre) { alert('⚠️ Selecciona el motivo de cuarentena'); return; }
+  const detalle  = document.getElementById('cuarMotivoDetalle').value.trim();
+  const motivo   = detalle ? `${motivoPre}: ${detalle}` : motivoPre;
+  const item     = itemCuarentenaActual;
+  const key      = item._key || `${getCol(item,'material')}_${getCol(item,'lote')||'NA'}`;
+  const reg = {
+    tipo:'cuarentena', material:getCol(item,'material'), descripcion:getCol(item,'nombre')||getCol(item,'material'),
+    lote:getCol(item,'lote')||'NA', cantidad:getCol(item,'cantidad')||'N/A', responsable:nombre, motivo,
+    fecha:new Date().toISOString(), fechaFormateada:new Date().toLocaleString('es-CO')
+  };
+  productosCuarentena[key] = reg;
+  historialMovimientos.unshift(reg);
+  guardarStorage();
+  cerrarModal('modalCuarentena');
+  procesarDatos();
+  mostrarAlertaTemporal(`🟣 Cuarentena aplicada por ${nombre} — NO disponible para dispensación`, 'cuarentena');
+}
+
+// ── LIBERAR ──────────────────────────────────────────────────────────────────
+function abrirModalLiberar(idxOrItem) {
+  const item = typeof idxOrItem === 'number' ? datosOriginales[idxOrItem] : idxOrItem;
+  itemLiberarActual = item;
+  document.getElementById('liberarProducto').textContent = getCol(item,'nombre') || getCol(item,'material') || 'N/A';
+  document.getElementById('liberarLote').textContent = getCol(item,'lote') || 'N/A';
+  document.getElementById('liberarNombre').value = '';
+  document.getElementById('liberarDecision').value = 'aprobado';
+  document.getElementById('liberarObservacion').value = '';
+  document.getElementById('modalLiberar').style.display = 'block';
+}
+function confirmarLiberar() {
+  const nombre   = document.getElementById('liberarNombre').value.trim();
+  if (!nombre) { alert('⚠️ Ingresa el nombre del responsable'); return; }
+  const decision = document.getElementById('liberarDecision').value;
+  const obs      = document.getElementById('liberarObservacion').value.trim();
+  const item     = itemLiberarActual;
+  const key      = item._key || `${getCol(item,'material')}_${getCol(item,'lote')||'NA'}`;
+  const reg = {
+    tipo:'liberacion', material:getCol(item,'material'), descripcion:getCol(item,'nombre')||getCol(item,'material'),
+    lote:getCol(item,'lote')||'NA', cantidad:getCol(item,'cantidad')||'N/A', responsable:nombre, decision, observacion:obs||'Sin observaciones',
+    fecha:new Date().toISOString(), fechaFormateada:new Date().toLocaleString('es-CO')
+  };
+  historialMovimientos.unshift(reg);
+  delete productosCuarentena[key];
+  if (decision === 'rechazado') {
+    productosRetirados[key] = { ...reg, tipo:'retiro', retiradoPor:nombre, motivo:`Rechazado tras cuarentena: ${obs||'—'}` };
+  }
+  guardarStorage();
+  cerrarModal('modalLiberar');
+  procesarDatos();
+  const msgs = { aprobado:'✅ APROBADO — disponible para dispensación', rechazado:'❌ RECHAZADO y retirado del inventario', reprocesar:'🔄 Requiere reprocesamiento' };
+  mostrarAlertaTemporal(msgs[decision] || 'Decisión registrada', 'info');
+}
+
+// ── MODAL DETALLE ───────────────────────────────────────────────────────────
+function mostrarDetalle(item) {
+  productoDetalleActual = item;
+  const key            = item._key || `${getCol(item,'material')}_${getCol(item,'lote')||'NA'}`;
+  const estaRetirado   = productosRetirados[key];
+  const estaEnCuarentena = productosCuarentena[key];
+  const esMed          = tabActual === 'MED';
+
+  const titulosDetalle = { 'DM':'🔬 Detalle del Dispositivo Médico', 'I':'📦 Detalle del Insumo', 'M':'💊 Detalle del Medicamento', 'RD':'🧪 Detalle del Reactivo Diagnóstico' };
+  const headerClases   = { 'DM':'', 'I':' header-insumo', 'M':' header-medicamento', 'RD':' header-rd' };
+  document.getElementById('detalleTituloModal').textContent = titulosDetalle[item._tipo] || '📦 Detalle del Producto';
+  document.getElementById('detalleHeader').className = 'modal-detalle-header' + (headerClases[item._tipo] || '');
+
+  document.getElementById('detalleProducto').textContent  = getCol(item,'material') || 'N/A';
+  const tipoLabels = { 'DM':'🔬 Dispositivo Médico (DM)', 'I':'📦 Insumo (I)', 'M':'💊 Medicamento (M)', 'RD':'🧪 Reactivo Diagnóstico (RD)' };
+  const tipoBadges = { 'DM':'badge-dm', 'I':'badge-ins', 'M':'badge-med', 'RD':'badge-rd' };
+  document.getElementById('detalleTipo').innerHTML = `<span class="badge ${tipoBadges[item._tipo]||'badge-dm'}">${tipoLabels[item._tipo]||item._tipo}</span>`;
+  document.getElementById('detalleDescripcion').textContent = getCol(item,'nombre') || 'N/A';
+  document.getElementById('detalleLote').textContent      = getCol(item,'lote') || 'NA';
+
+  const fv   = getCol(item,'fechaVenc');
+  const fvD  = convertirFecha(fv);
+  document.getElementById('detalleVencimiento').textContent = fvD ? formatearFecha(fvD) : (fv || 'N/A');
+  document.getElementById('detalleCantidad').textContent   = getCol(item,'cantidad') || 'N/A';
+
+  const dr = calcularDias(fv);
+  if (estaRetirado) {
+    document.getElementById('detalleDias').innerHTML = '<span class="badge badge-retirado">RETIRADO</span>';
+  } else if (estaEnCuarentena) {
+    document.getElementById('detalleDias').innerHTML = '<span class="badge badge-cuarentena">EN CUARENTENA</span>';
+  } else if (dr !== null) {
+    const emoji = dr<0?'❌':dr<=8?'⚠️':dr<=180?'🟡':'🟢';
+    document.getElementById('detalleDias').textContent = `${emoji} ${Math.abs(dr)} días ${dr<0?'VENCIDO':'restantes'}`;
+  } else {
+    document.getElementById('detalleDias').textContent = 'N/A';
+  }
+
+  const estadoRaw = estaRetirado ? 'retirado' : (estaEnCuarentena ? 'cuarentena' : (obtenerEstado(fv)||'sin-fecha'));
+  const eLabels   = { rojo:'CRÍTICO', amarillo:'PRECAUCIÓN', verde:'NORMAL', retirado:'RETIRADO', cuarentena:'CUARENTENA', 'sin-fecha':'SIN FECHA' };
+  document.getElementById('detalleEstado').innerHTML = `<span class="badge badge-${estadoRaw}">${eLabels[estadoRaw]||estadoRaw.toUpperCase()}</span>`;
+
+  // Campos comunes DM y MED
+  const fabricanteVal = getCol(item,'fabricante');
+  const invimaVal     = getCol(item,'invima');
+  const concVal       = getCol(item,'conc');
+  const almacVal      = getCol(item,'almac') || item['Cond. Almacenamiento'] || '';
+  const recepVal      = getCol(item,'fechaRecep');
+
+  // Fabricante: mostrar si tiene valor o siempre en DM/MED
+  document.getElementById('detalleFilaFabricante').style.display = '';
+  document.getElementById('detalleFabricante').textContent = fabricanteVal || 'No registrado';
+
+  // Reg. Sanitario / INVIMA: aplica a ambos (DM también puede tenerlo)
+  document.getElementById('detalleFilaInvima').style.display = '';
+  document.getElementById('detalleInvima').textContent = invimaVal || 'No registrado';
+
+  // Serie/Referencia para DM — Concentración para MED
+  document.getElementById('detalleFilaConc').style.display = '';
+  document.getElementById('detalleLabelConc').textContent = esMed ? '📐 Concentración:' : '📐 Serie / Ref.:';
+  document.getElementById('detalleConc').textContent = concVal || 'No registrado';
+
+  // Almacenamiento
+  document.getElementById('detalleFilaAlmac').style.display = '';
+  document.getElementById('detalleAlmac').textContent = almacVal || 'No especificado';
+
+  // Fecha de recepción
+  document.getElementById('detalleFilaRecep').style.display = '';
+  const recepDate = convertirFecha(recepVal);
+  document.getElementById('detalleRecep').textContent = recepDate ? formatearFecha(recepDate) : (recepVal || 'No registrada');
+
+  // Campos comunes extra (temp, humedad, vida útil) — siempre mostrar si tienen valor
+  const tempVal    = getCol(item,'temp');
+  const humedadVal = getCol(item,'humedad');
+  const vidaVal    = getCol(item,'vidaUtil');
+  const fechaRSVal = getCol(item,'fechaRS');
+  const formaVal   = getCol(item,'formaFarm');
+
+  document.getElementById('detalleFilaTemp').style.display    = tempVal    ? '' : 'none';
+  document.getElementById('detalleTemp').textContent          = tempVal    ? tempVal + ' °C' : '';
+  document.getElementById('detalleFilaHumedad').style.display = humedadVal ? '' : 'none';
+  document.getElementById('detalleHumedad').textContent       = humedadVal ? humedadVal + ' %' : '';
+  document.getElementById('detalleFilaVida').style.display    = vidaVal    ? '' : 'none';
+  document.getElementById('detalleVida').textContent          = vidaVal    || '';
+  document.getElementById('detalleFilaFechaRS').style.display = fechaRSVal ? '' : 'none';
+  document.getElementById('detalleFechaRS').textContent       = fechaRSVal || '';
+
+  // DCI y Forma Farmacéutica — solo M e I
+  const esMoI = (item._tipo === 'M' || item._tipo === 'I');
+  document.getElementById('detalleFilaDCI').style.display   = esMoI ? '' : 'none';
+  document.getElementById('detalleDCI').textContent         = esMoI ? (getCol(item,'dci') || 'No registrado') : '';
+  document.getElementById('detalleFilaForma').style.display = (esMoI && formaVal && formaVal !== 'NA') ? '' : 'none';
+  document.getElementById('detalleForma').textContent       = formaVal || '';
+
+  // Cuarentena
+  const cuarInfo = document.getElementById('detalleCuarentenaInfo');
+  if (estaEnCuarentena) {
+    cuarInfo.style.display = '';
+    document.getElementById('detalleCuarFecha').textContent  = `📅 Fecha: ${estaEnCuarentena.fechaFormateada}`;
+    document.getElementById('detalleCuarNombre').textContent = `👤 Responsable: ${estaEnCuarentena.responsable}`;
+    document.getElementById('detalleCuarMotivo').textContent = `📋 Motivo: ${estaEnCuarentena.motivo}`;
+  } else { cuarInfo.style.display = 'none'; }
+
+  cargarFoto(key);
+
+  document.getElementById('btnDetalleRetirar').style.display    = (estaRetirado || estaEnCuarentena) ? 'none' : '';
+  document.getElementById('btnDetalleCuarentena').style.display = (!estaRetirado && !estaEnCuarentena) ? '' : 'none';
+  document.getElementById('btnDetalleLiberar').style.display    = (estaEnCuarentena) ? '' : 'none';
+  document.getElementById('btnDetalleRestaurar').style.display  = (estaRetirado) ? '' : 'none';
+
+  document.getElementById('modalDetalle').style.display = 'block';
+}
+function cerrarModalDetalle() { document.getElementById('modalDetalle').style.display = 'none'; setTimeout(()=>{ productoDetalleActual = null; }, 50); }
+function retirarDesdeDetalle()    { if (productoDetalleActual) { const _item = productoDetalleActual; cerrarModalDetalle(); abrirModalRetiro(_item); } }
+function cuarentenaDesdeDetalle() { if (productoDetalleActual) { const _item = productoDetalleActual; cerrarModalDetalle(); abrirModalCuarentena(_item); } }
+function liberarDesdeDetalle()    { if (productoDetalleActual) { const _item = productoDetalleActual; cerrarModalDetalle(); abrirModalLiberar(_item); } }
+function restaurarDesdeDetalle()  { if (productoDetalleActual) { const key = productoDetalleActual._key || `${getCol(productoDetalleActual,'material')}_${getCol(productoDetalleActual,'lote')||'NA'}`; cerrarModalDetalle(); restaurarProducto(key); } }
+
+// ── FOTO ────────────────────────────────────────────────────────────────────
+function tomarFoto()    { document.getElementById('cameraInput').click(); }
+function procesarFoto() {
+  const input = document.getElementById('cameraInput');
+  if (input.files[0] && productoDetalleActual) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      // Comprimir imagen para que quepa en Excel (< 30KB base64 ≈ 22,500 chars)
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX = 400; // max px en el lado mayor
+        let w = img.width, h = img.height;
+        if (w > h) { if (w > MAX) { h = Math.round(h * MAX / w); w = MAX; } }
+        else        { if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; } }
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        // Comprimir a JPEG calidad 0.7 — típicamente < 25KB
+        let compressed = canvas.toDataURL('image/jpeg', 0.7);
+        // Si aún excede límite Excel, reducir más
+        if (compressed.length > 30000) compressed = canvas.toDataURL('image/jpeg', 0.4);
+        const key = productoDetalleActual._key || `${getCol(productoDetalleActual,'material')}_${getCol(productoDetalleActual,'lote')||'NA'}`;
+        fotosProductos[key] = compressed;
+        guardarFotos();
+        mostrarFotoModal(compressed);
+        document.getElementById('btnFotoTexto').textContent = 'Cambiar Foto';
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(input.files[0]);
+  }
+}
+function mostrarFotoModal(data) {
+  document.getElementById('fotoPlaceholder').style.display = 'none';
+  document.getElementById('fotoPreview').src = data;
+  document.getElementById('fotoPreview').style.display = 'block';
+}
+function cargarFoto(key) {
+  const data = fotosProductos[key];
+  if (data) { mostrarFotoModal(data); document.getElementById('btnFotoTexto').textContent = 'Cambiar Foto'; }
+  else { document.getElementById('fotoPlaceholder').style.display='flex'; document.getElementById('fotoPreview').style.display='none'; document.getElementById('btnFotoTexto').textContent='Tomar Foto'; }
+}
+function guardarFotos() { try { localStorage.setItem('diaD41_fotos', JSON.stringify(fotosProductos)); } catch(e){} }
+function procesarFotoAgregar() {
+  const f = document.getElementById('fotoAgregarInput').files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    fotoProductoNuevo = e.target.result;
+    document.getElementById('fotoAgregarImg').src = fotoProductoNuevo;
+    document.getElementById('fotoAgregarPreview').style.display = 'block';
+    document.getElementById('btnFotoAgregarTexto').textContent = 'Cambiar Foto';
+  };
+  reader.readAsDataURL(f);
+}
+
+// ── AGREGAR ──────────────────────────────────────────────────────────────────
+function onTipoChange() {
+  const esMed = document.getElementById('agregarTipo').value === 'I';
+  document.getElementById('seccionMedicamento').className = 'seccion-medicamento' + (esMed ? ' visible' : '');
+}
+function abrirModalAgregar() {
+  document.getElementById('formAgregar').reset();
+  fotoProductoNuevo = null;
+  document.getElementById('fotoAgregarPreview').style.display = 'none';
+  document.getElementById('btnFotoAgregarTexto').textContent = 'Tomar Foto';
+  document.getElementById('cuarentenaFormOpciones').style.display = 'none';
+  document.getElementById('agregarTipo').value = tabActual === 'MED' ? 'I' : 'DM';
+  onTipoChange();
+  document.getElementById('modalAgregar').style.display = 'block';
+}
+function guardarProductoNuevo() {
+  const tipo     = document.getElementById('agregarTipo').value;
+  const material = document.getElementById('agregarMaterial').value.trim();
+  const descripcion = document.getElementById('agregarDescripcion').value.trim();
+  const lote     = document.getElementById('agregarLote').value.trim() || 'NA';
+  const cantidad = document.getElementById('agregarCantidad').value.trim();
+  if (!material || !descripcion || !cantidad) { alert('⚠️ Completa los campos obligatorios (*)'); return; }
+
+  const fechaVenc  = document.getElementById('agregarFechaVenc').value;
+  const fechaRecep = document.getElementById('agregarFechaRecep').value;
+  const fvF  = fechaVenc  ? (() => { const [y,m,d]=fechaVenc.split('-'); return `${d}/${m}/${y}`; })() : 'NA';
+  const frF  = fechaRecep ? (() => { const [y,m,d]=fechaRecep.split('-'); return `${d}/${m}/${y}`; })() : new Date().toLocaleDateString('es-CO');
+
+  const key = `${material}_${lote}`;
+  const nuevo = {
+    'Material': material,
+    'TIPO DE PRODUCTO FARMACÉUTICO': tipo,
+    'Texto breve de material': descripcion,
+    'Lote': lote,
+    'Fecha Vencimiento': fvF,
+    'Cantidad UM': cantidad,
+    'FECHA DE RECEPCION': frF,
+    _tipo: tipo === 'I' ? 'MED' : 'DM',
+    _key: key,
+    _agregadoManual: true,
+  };
+
+  if (tipo === 'I') {
+    nuevo['LABORATORIO FABRICANTE']         = document.getElementById('agregarFabricante').value.trim();
+    nuevo[' NÚMERO REGISTRO SANITARIO O\nPERMISO COMERCIALIZACIÓN'] = document.getElementById('agregarInvima').value.trim();
+    nuevo['PRINCIPIO ACTIVO; DESCRIPCIÓN']  = document.getElementById('agregarPrincipioActivo').value.trim();
+    nuevo['CONCENTRACIÓN\nSERIE Y/O REFERENCIA'] = document.getElementById('agregarConcentracion').value.trim();
+    nuevo['FORMA FARMACÉUTICA MEDICAMENTO ']= document.getElementById('agregarFormaFarm').value;
+    nuevo['Cond. Almacenamiento']           = document.getElementById('agregarCondAlmac').value;
+  }
+
+  if (fotoProductoNuevo) { fotosProductos[key] = fotoProductoNuevo; guardarFotos(); }
+  datosOriginales.push(nuevo);
+
+  // Cuarentena al ingresar
+  if (tipo === 'I' && document.getElementById('agregarEnCuarentena').checked) {
+    const cn = document.getElementById('agregarCuarNombre').value.trim();
+    const cm = document.getElementById('agregarCuarMotivo').value;
+    if (cn && cm) {
+      const reg = { tipo:'cuarentena', material, descripcion, lote, responsable:cn, motivo:cm,
+        fecha:new Date().toISOString(), fechaFormateada:new Date().toLocaleString('es-CO') };
+      productosCuarentena[key] = reg;
+      historialMovimientos.unshift(reg);
+    }
+  }
+
+  guardarStorage();
+  cerrarModal('modalAgregar');
+  procesarDatos();
+  document.getElementById('btnExport').disabled = false;
+  mostrarAlertaTemporal(`✅ ${tipo==='I'?'Medicamento':'Dispositivo Médico'} agregado — ${descripcion}`, 'info');
+  setTimeout(() => mostrarDetalle(nuevo), 500);
+}
+
+// ── HISTORIAL ────────────────────────────────────────────────────────────────
+function verHistorial() {
+  const body = document.getElementById('historialBody');
+  if (!historialMovimientos.length) {
+    body.innerHTML = '<div class="empty-state"><p>No hay movimientos registrados</p></div>';
+  } else {
+    const iconos = { retiro:'🗑️', cuarentena:'🟣', liberacion:'✅' };
+    const colores = { retiro:'#3498db', cuarentena:'#9b59b6', liberacion:'#27ae60' };
+    body.innerHTML = historialMovimientos.map(m => `
+      <div class="historial-item${m.tipo==='cuarentena'?' cuarentena-item':''}" style="border-left-color:${colores[m.tipo]||'#3498db'}">
+        <strong>${iconos[m.tipo]||'📋'} ${m.descripcion}</strong>
+        <br><small>Lote: ${m.lote} | Código: ${m.material}${m.cantidad && m.cantidad!=='N/A' ? ` | Cantidad: <b>${m.cantidad}</b>` : ''}</small>
+        <div class="info-retiro">
+          ${m.tipo==='retiro'?`<b>Retirado por:</b> ${m.retiradoPor}<br><b>Motivo:</b> ${m.motivo}`:''}
+          ${m.tipo==='cuarentena'?`<b>Por:</b> ${m.responsable}<br><b>Motivo:</b> ${m.motivo}`:''}
+          ${m.tipo==='liberacion'?`<b>Por:</b> ${m.responsable}<br><b>Decisión:</b> ${m.decision}<br><b>Obs:</b> ${m.observacion}`:''}
+          <br><b>Fecha:</b> ${m.fechaFormateada}
+        </div>
+      </div>`).join('');
+  }
+  document.getElementById('modalHistorial').style.display = 'block';
+}
+
+// ── EXPORTAR ─────────────────────────────────────────────────────────────────
+function exportarExcel() {
+  if (!datosOriginales.length) { alert('No hay datos para exportar'); return; }
+  mostrarAlertaTemporal('⏳ Generando Excel...', 'info');
+  setTimeout(() => {
+    try {
+      const wb = XLSX.utils.book_new();
+      ['DM','I','M','RD'].forEach(tab => {
+        const items = datosOriginales.filter(i => (i._tipo || 'DM') === tab);
+        if (!items.length) return;
+        const filas = items.map(item => {
+          const key  = item._key || `${getCol(item,'material')}_${getCol(item,'lote')||'NA'}`;
+          const fv   = getCol(item,'fechaVenc');
+          const dr   = calcularDias(fv);
+          const ret  = productosRetirados[key];
+          const cuar = productosCuarentena[key];
+          const estado = ret?'RETIRADO':(cuar?'CUARENTENA':(obtenerEstado(fv)||'SIN FECHA').toUpperCase());
+          let obs = '';
+          if (ret)       obs = `RETIRADO por ${ret.retiradoPor}: ${ret.motivo}`;
+          else if (cuar) obs = `CUARENTENA por ${cuar.responsable}: ${cuar.motivo}`;
+          else if (dr !== null && dr < 0) obs = 'VENCIDO';
+          else if (dr !== null && dr <= 8) obs = 'URGENTE';
+          return {
+            'Material':                       getCol(item,'material'),
+            'TIPO DE PRODUCTO FARMACÉUTICO': item._tipo || 'DM',
+            'Texto breve de material':        getCol(item,'nombre'),
+            'PRINCIPIO ACTIVO; DESCRIPCIÓN': getCol(item,'dci'),
+            'CONCENTRACIÓN / SERIE Y/O REFERENCIA': getCol(item,'conc'),
+            'FORMA FARMACÉUTICA MEDICAMENTO': getCol(item,'formaFarm'),
+            'LABORATORIO FABRICANTE':         getCol(item,'fabricante'),
+            'Lote':                           getCol(item,'lote'),
+            'Fecha Vencimiento':              formatearFecha(convertirFecha(fv)) || fv,
+            'NÚMERO REGISTRO SANITARIO':      getCol(item,'invima'),
+            'FECHA VENC. REGISTRO SANITARIO': getCol(item,'fechaRS'),
+            'TEMPERATURA °C':                getCol(item,'temp'),
+            '% HUMEDAD RELATIVA':            getCol(item,'humedad'),
+            'VIDA ÚTIL':                     getCol(item,'vidaUtil'),
+            'Cantidad UM':                   getCol(item,'cantidad'),
+            'FECHA DE RECEPCION':            getCol(item,'fechaRecep'),
+            'ESTADO DIA D':                  estado,
+            'DÍAS RESTANTES':                (ret||cuar)?'—':(dr!==null?dr:'NA'),
+            'OBSERVACIÓN':                   obs,
+            'FOTO INSUMO':                   fotosProductos[key] || '',
+          };
+        });
+        filas.sort((a,b)=>{
+          if (a['ESTADO DIA D']==='CUARENTENA'&&b['ESTADO DIA D']!=='CUARENTENA') return -1;
+          if (b['ESTADO DIA D']==='CUARENTENA'&&a['ESTADO DIA D']!=='CUARENTENA') return 1;
+          if (a['ESTADO DIA D']==='RETIRADO') return 1;
+          if (b['ESTADO DIA D']==='RETIRADO') return -1;
+          const da = typeof a['DÍAS RESTANTES']==='number'?a['DÍAS RESTANTES']:9999;
+          const db = typeof b['DÍAS RESTANTES']==='number'?b['DÍAS RESTANTES']:9999;
+          return da-db;
+        });
+        const ws = XLSX.utils.json_to_sheet(filas);
+        ws['!cols'] = [10,8,35,25,20,20,30,15,14,28,22,8,12,10,10,16,14,12,40,80].map(w=>({wch:w}));
+        const nombreHoja = {'DM':'Dispositivos Médicos','I':'Insumos','M':'Medicamentos','RD':'Reactivos Diagnóstico'};
+        XLSX.utils.book_append_sheet(wb, ws, nombreHoja[tab] || tab);
+      });
+      if (historialMovimientos.length) {
+        const ws = XLSX.utils.json_to_sheet(historialMovimientos.map(m=>({
+          'Tipo':m.tipo, 'Código':m.material, 'Producto':m.descripcion, 'Lote':m.lote,
+          'Responsable':m.retiradoPor||m.responsable||'',
+          'Motivo/Decisión':m.motivo||m.decision||'',
+          'Observación':m.observacion||'',
+          'Fecha':m.fechaFormateada,
+        })));
+        ws['!cols'] = [12,10,35,15,25,35,35,22].map(w=>({wch:w}));
+        XLSX.utils.book_append_sheet(wb, ws, 'Historial');
+      }
+      XLSX.writeFile(wb, `Inventario_DIA_D_${new Date().toISOString().split('T')[0]}.xlsx`);
+      mostrarAlertaTemporal('✅ Excel exportado con fotos en base64', 'info');
+    } catch(err) { mostrarAlertaTemporal('❌ Error al exportar: '+err.message, 'rojo'); }
+  }, 100);
+}
+
+// ── BOTIQUÍN ─────────────────────────────────────────────────────────────────
+function toggleBotiquin() {
+  vistaBotiquin = !vistaBotiquin;
+  const btn = document.getElementById('btnBotiquin');
+  const modMain = document.querySelector('.contenedor:not(#moduloBotiquin)');
+  const modBot  = document.getElementById('moduloBotiquin');
+  if (vistaBotiquin) {
+    modMain.style.display = 'none';
+    modBot.style.display  = '';
+    btn.classList.add('activo');
+    btn.textContent = '📋';
+    btn.title = 'Volver al Inventario';
+    document.getElementById('fabTooltip').textContent = '📋 Inventario';
+    if (datosBotiquin.length > 0) procesarBotiquin();
+    else mostrarAlertaTemporal('⚠️ Carga el Excel primero para ver el botiquín', 'rojo');
+  } else {
+    modMain.style.display = '';
+    modBot.style.display  = 'none';
+    btn.classList.remove('activo');
+    btn.textContent = '🧰';
+    btn.title = 'Botiquín';
+    document.getElementById('fabTooltip').textContent = '🧰 Botiquín';
+  }
+}
+
+function procesarBotiquin() {
+  const tabla = document.getElementById('tablaBotiquin');
+  tabla.innerHTML = '';
+
+  // Columnas del Excel botiquín
+  const getNombre = row => row['BOTIQUIN'] || row['Botiquin'] || row['botiquin'] || '';
+  const getDesc   = row => row['DESCRIPCIÓN'] || row['DESCRIPCION'] || row['Descripcion'] || row['descripcion'] || '';
+  const getSug    = row => parseFloat(row['CANTIDAD SUGERIDA'] || row['Cantidad Sugerida'] || 0) || 0;
+  const getDisp   = row => parseFloat(row['CANTIDAD DISPONIBLE'] || row['Cantidad Disponible'] || row['CANTIDAD DISPONIBLE'] || 0) || 0;
+  const getFecha  = row => row['FECHA DE VENCIMIENTO'] || row['Fecha Vencimiento'] || row['FECHA VENCIMIENTO'] || '';
+
+  // Detectar botiquines únicos
+  const nombres = [...new Set(datosBotiquin.map(r => getNombre(r) || 'Botiquín Principal'))].filter(Boolean);
+  const selectorDiv = document.getElementById('botSelectorNombres');
+  if (nombres.length > 1) {
+    selectorDiv.style.display = 'flex';
+    selectorDiv.innerHTML = '<span style="font-size:12px;color:#7f8c8d;font-weight:700;text-transform:uppercase;align-self:center;">Botiquín:</span>';
+    ['todos', ...nombres].forEach(n => {
+      const b = document.createElement('button');
+      b.className = 'btn-bot-nombre' + (filtroNombreBot === n ? ' activo' : '');
+      b.textContent = n === 'todos' ? '📋 Todos' : '🧰 ' + n;
+      b.onclick = () => { filtroNombreBot = n; procesarBotiquin(); };
+      selectorDiv.appendChild(b);
+    });
+  } else {
+    selectorDiv.style.display = 'none';
+    filtroNombreBot = 'todos';
+  }
+
+  let rojo=0, amarillo=0, verde=0, desabastecido=0, sinFecha=0;
+  const busq = (document.getElementById('buscarBot')?.value || '').toLowerCase();
+
+  datosBotiquin.forEach(row => {
+    const nombre   = getNombre(row) || 'Botiquín Principal';
+    const desc     = getDesc(row);
+    const sugerida = getSug(row);
+    const disponible = getDisp(row);
+    const fechaRaw = getFecha(row);
+
+    if (!desc) return; // saltar filas vacías
+
+    // Filtro por nombre botiquín
+    if (filtroNombreBot !== 'todos' && nombre !== filtroNombreBot) return;
+
+    const dr = calcularDias(fechaRaw);
+    const fvD = convertirFecha(fechaRaw);
+    const fvStr = fvD ? formatearFecha(fvD) : (fechaRaw && fechaRaw !== 'N/A' && fechaRaw !== '' ? fechaRaw : 'N/A');
+
+    let estado = 'sin-fecha';
+    if (dr !== null) estado = dr < 180 ? 'rojo' : dr <= 365 ? 'amarillo' : 'verde';
+
+    const estaDesabastecido = disponible < sugerida;
+
+    // Contadores
+    if (estado === 'rojo')     rojo++;
+    if (estado === 'amarillo') amarillo++;
+    if (estado === 'verde')    verde++;
+    if (estado === 'sin-fecha') sinFecha++;
+    if (estaDesabastecido)     desabastecido++;
+
+    // Aplicar filtro estado
+    if (filtroBotiquin !== 'todos') {
+      if (filtroBotiquin === 'desabastecido' && !estaDesabastecido) return;
+      else if (filtroBotiquin !== 'desabastecido' && estado !== filtroBotiquin) return;
+    }
+
+    // Filtro búsqueda
+    const txt = (desc + nombre).toLowerCase();
+    if (busq && !txt.includes(busq)) return;
+
+    // Días HTML
+    const diasHTML = dr === null ? '<span style="color:#95a5a6;">N/A</span>' :
+      dr < 0 ? `<span style="color:#e74c3c;font-weight:bold;">VENCIDO ${Math.abs(dr)}d</span>` :
+      `${dr} días`;
+
+    const estadoBadge = estado === 'rojo'    ? '<span class="badge badge-rojo">CRÍTICO</span>' :
+                        estado === 'amarillo' ? '<span class="badge badge-amarillo">PRECAUCIÓN</span>' :
+                        estado === 'verde'    ? '<span class="badge badge-verde">NORMAL</span>' :
+                                               '<span class="badge" style="background:#95a5a6;color:white;">SIN FECHA</span>';
+
+    const desabBadge = estaDesabastecido
+      ? `<br><span class="badge badge-desabastecido" style="margin-top:3px;font-size:10px;">⚠️ DESABASTECIDO</span>`
+      : '';
+
+    const disponibleStyle = estaDesabastecido ? 'color:#e74c3c;font-weight:bold;' : 'color:#27ae60;font-weight:bold;';
+
+    const fila = document.createElement('tr');
+    fila.className = `estado-${estado}`;
+    if (dr !== null && dr < 0) fila.classList.add('vencido');
+    if (dr !== null && dr >= 0 && dr <= 8) fila.classList.add('urgente-8dias');
+    fila.dataset.estado = estado;
+    fila.dataset.desabastecido = estaDesabastecido ? 'true' : 'false';
+    fila.innerHTML = `
+      <td><span class="badge-bot-nombre">🧰 ${nombre}</span></td>
+      <td><strong>${desc}</strong>${desabBadge}</td>
+      <td style="text-align:center;">${sugerida}</td>
+      <td style="text-align:center;${disponibleStyle}">${disponible}</td>
+      <td style="text-align:center;">${fvStr}</td>
+      <td style="text-align:center;">${diasHTML}</td>
+      <td style="text-align:center;">${estadoBadge}</td>
+    `;
+    tabla.appendChild(fila);
+  });
+
+  if (tabla.children.length === 0) {
+    tabla.innerHTML = `<tr><td colspan="7"><div class="empty-state">
+      <h3>No hay productos en esta vista</h3>
+      <p>Cambia el filtro o carga el Excel con la hoja BOTIQUIN</p>
+    </div></td></tr>`;
+  }
+
+  document.getElementById('botCountRojo').textContent         = rojo;
+  document.getElementById('botCountAmarillo').textContent     = amarillo;
+  document.getElementById('botCountVerde').textContent        = verde;
+  document.getElementById('botCountDesabastecido').textContent= desabastecido;
+  document.getElementById('botCountSinFecha').textContent     = sinFecha;
+  const total = datosBotiquin.filter(r => getDesc(r)).length;
+  document.getElementById('botTotal').textContent = `Total: ${total} productos | Desabastecidos: ${desabastecido} | Con fecha: ${rojo+amarillo+verde}`;
+  document.getElementById('fechaBotActualizado').textContent = `Última actualización: ${new Date().toLocaleString('es-CO')}`;
+}
+
+function filtrarBotPorEstado(estado) {
+  filtroBotiquin = estado;
+  document.querySelectorAll('#moduloBotiquin .btn-filtro').forEach(b => b.classList.remove('activo'));
+  document.querySelectorAll('#moduloBotiquin .btn-filtro').forEach(b => {
+    if ((estado==='todos'&&b.textContent.includes('Todos'))||(estado==='rojo'&&b.textContent.includes('Crítico'))||
+        (estado==='amarillo'&&b.textContent.includes('Precaución'))||(estado==='verde'&&b.textContent.includes('Normal'))||
+        (estado==='sin-fecha'&&b.textContent.includes('Sin fecha'))||(estado==='desabastecido'&&b.textContent.includes('Desabastecido')))
+      b.classList.add('activo');
+  });
+  procesarBotiquin();
+}
+
+function filtrarBotiquin() { procesarBotiquin(); }
+
+// ── STORAGE ──────────────────────────────────────────────────────────────────
+function guardarStorage() {
+  try { localStorage.setItem('diaD41_datos', JSON.stringify(datosOriginales)); } catch(e){}
+  try { localStorage.setItem('diaD41_retirados', JSON.stringify(productosRetirados)); } catch(e){}
+  try { localStorage.setItem('diaD41_cuarentena', JSON.stringify(productosCuarentena)); } catch(e){}
+  try { localStorage.setItem('diaD41_historial', JSON.stringify(historialMovimientos)); } catch(e){}
+  try { guardarFotos(); } catch(e){}
+}
+function cargarStorage() {
+  const tab = localStorage.getItem('diaD41_tab') || 'DM';
+  tabActual = tab;
+  try { const d=localStorage.getItem('diaD41_datos');    if(d) datosOriginales=JSON.parse(d); } catch(e){}
+  try { const d=localStorage.getItem('diaD41_retirados'); if(d) productosRetirados=JSON.parse(d); } catch(e){}
+  try { const d=localStorage.getItem('diaD41_cuarentena');if(d) productosCuarentena=JSON.parse(d); } catch(e){}
+  try { const d=localStorage.getItem('diaD41_historial'); if(d) historialMovimientos=JSON.parse(d); } catch(e){}
+  try { const d=localStorage.getItem('diaD41_fotos');     if(d) fotosProductos=JSON.parse(d); } catch(e){}
+  try { const d=localStorage.getItem('diaD41_botiquin'); if(d) datosBotiquin=JSON.parse(d); } catch(e){}
+  // Recalcular _tipo y _key en todos los datos
+  datosOriginales.forEach(item => {
+    const tipoRaw = (getCol(item,'tipo')||'').toString().trim().toUpperCase();
+    if (tipoRaw === 'M') item._tipo = 'M';
+    else if (tipoRaw === 'I') item._tipo = 'I';
+    else if (tipoRaw === 'RD') item._tipo = 'RD';
+    else item._tipo = 'DM';
+    item._key  = `${getCol(item,'material')}_${getCol(item,'lote')||'NA'}`;
+  });
+}
+function limpiarDatos() {
+  if (confirm('¿Limpiar TODOS los datos?')) { localStorage.clear(); location.reload(); }
+}
+
+// ── ALERTAS TEMPORALES ───────────────────────────────────────────────────────
+function mostrarAlertaTemporal(msg, tipo) {
+  const alertasD = document.getElementById('alertas');
+  const el = document.createElement('div');
+  el.className = `alerta alerta-${tipo==='cuarentena'?'cuarentena':'info'}`;
+  el.innerHTML = msg;
+  alertasD.insertBefore(el, alertasD.firstChild);
+  setTimeout(() => el.remove(), 5000);
+}
+
+// ── CERRAR MODAL GENÉRICO ────────────────────────────────────────────────────
+function cerrarModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = 'none';
+}
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', e => { if (e.target === m) m.style.display = 'none'; });
+});
+
+// ── NOTIFICACIONES ───────────────────────────────────────────────────────────
+function configurarNotificaciones() {
+  document.getElementById('modalBodyNotif').innerHTML = esIOS
+    ? `<p><strong>Sistema de alertas para iOS:</strong></p><ul style="margin:12px 0;"><li>✅ Banner flotante</li><li>✅ Sonido de alerta</li><li>✅ Badge numérico</li></ul>`
+    : `<p><strong>Notificaciones push:</strong></p><ul style="margin:12px 0;"><li>✅ Notificaciones del sistema</li><li>✅ Funcionan con app cerrada</li></ul>`;
+  document.getElementById('modalNotificaciones').style.display = 'block';
+}
+async function activarNotificaciones() {
+  if (esIOS) {
+    alertasInAppActivas = true; localStorage.setItem('diaD41_alertas','true');
+    document.getElementById('notifyStatus').textContent = 'Alertas: Activas';
+    document.getElementById('btnNotify').classList.add('activo');
+    cerrarModal('modalNotificaciones'); verificarUrgentesYMostrar();
+  } else {
+    if (!soportaNotificationAPI) { alert('❌ Tu navegador no soporta notificaciones'); return; }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      notificacionesActivas = true; localStorage.setItem('diaD41_notif','true');
+      document.getElementById('notifyStatus').textContent = 'Alertas: Activas';
+      document.getElementById('btnNotify').classList.add('activo');
+      new Notification('DIA D v4.1 – Alertas activadas', { body:'Recibirás alertas de vencimientos y cuarentenas', icon:'icon-192.png' });
+      cerrarModal('modalNotificaciones'); verificarUrgentesYMostrar();
+    } else { alert('❌ Debes permitir las notificaciones'); }
+  }
+}
+function verificarEstadoNotificaciones() {
+  if (esIOS) { if(localStorage.getItem('diaD41_alertas')==='true'){ alertasInAppActivas=true; document.getElementById('notifyStatus').textContent='Alertas: Activas'; document.getElementById('btnNotify').classList.add('activo'); } }
+  else { if(localStorage.getItem('diaD41_notif')==='true'&&soportaNotificationAPI&&Notification.permission==='granted'){ notificacionesActivas=true; document.getElementById('notifyStatus').textContent='Alertas: Activas'; document.getElementById('btnNotify').classList.add('activo'); } }
+}
+function verificarUrgentesYMostrar() {
+  const urgentes=[], vencidos=[];
+  datosOriginales.forEach(item => {
+    const key = item._key||`${getCol(item,'material')}_${getCol(item,'lote')||'NA'}`;
+    if (productosRetirados[key]||productosCuarentena[key]) return;
+    const fv = getCol(item,'fechaVenc');
+    const dr = calcularDias(fv); if (dr===null) return;
+    const nombre = getCol(item,'nombre')||getCol(item,'material');
+    if (dr>=0&&dr<=8) urgentes.push({nombre,dias:dr});
+    else if (dr<0)   vencidos.push({nombre,dias:Math.abs(dr)});
+  });
+  const total = urgentes.length+vencidos.length;
+  document.getElementById('urgenteBadge').style.display = total>0?'block':'none';
+  document.getElementById('urgentCount').textContent = total;
+  if (total>0&&(alertasInAppActivas||notificacionesActivas)) {
+    if (urgentes.length>0) { mostrarBannerAlerta(urgentes,'urgente'); if(!esPrimeraVez) reproducirAlerta(); }
+    else if (vencidos.length>0) mostrarBannerAlerta(vencidos,'vencido');
+    if (!esIOS&&notificacionesActivas&&urgentes.length>0) {
+      const k='diaD41_ultimaNotif', hoy=new Date().toDateString();
+      if (localStorage.getItem(k)!==hoy) { new Notification('⚠️ DIA D – Productos urgentes',{body:`${urgentes.length} con ≤8 días`,icon:'icon-192.png'}); localStorage.setItem(k,hoy); }
+    }
+  }
+  esPrimeraVez=false;
+}
+function mostrarBannerAlerta(items,tipo) {
+  const cont=document.getElementById('alertBannerContent'), txt=document.getElementById('alertBannerText');
+  cont.className='alert-banner-content'+(tipo==='urgente'?' alert-banner-urgent':'');
+  txt.innerHTML=tipo==='urgente'?`⚠️ <strong>${items.length} URGENTE${items.length>1?'S':''}</strong>`:`❌ <strong>${items.length} VENCIDO${items.length>1?'S':''}</strong>`;
+  document.getElementById('alertBanner').style.display='block';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function cerrarBanner() { document.getElementById('alertBanner').style.display='none'; }
+function verUrgentes()  { cerrarBanner(); filtrarPorEstado('urgente'); window.scrollTo({top:300,behavior:'smooth'}); }
+function reproducirAlerta() {
+  try {
+    const ac=new(window.AudioContext||window.webkitAudioContext)(), osc=ac.createOscillator(), gain=ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.frequency.value=800; osc.type='sine';
+    gain.gain.setValueAtTime(0.3,ac.currentTime); gain.gain.exponentialRampToValueAtTime(0.01,ac.currentTime+0.5);
+    osc.start(ac.currentTime); osc.stop(ac.currentTime+0.5);
+    if(navigator.vibrate) navigator.vibrate([200,100,200]);
+  } catch(e){}
+}
+function mostrarLoading(v) { document.getElementById('loading').style.display=v?'block':'none'; }
+
+// ── PWA ───────────────────────────────────────────────────────────────────────
+function instalarApp() {
+  if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; document.getElementById('installPrompt').style.display='none'; }); }
+  else if (esIOS) alert('📱 iOS: Botón Compartir ⬆️ → "Añadir a pantalla de inicio"');
+}
+function cerrarInstallPrompt() { document.getElementById('installPrompt').style.display='none'; }
+</script>
+</body>
+</html>
